@@ -30,7 +30,7 @@ import {
   newCoach, startCoaching, toMember, willing, type CoachRec, type CoachingState, type Job, type MarketCtx, type Role, type TeamYear,
 } from "./carousel.ts";
 import { INDEPENDENT, conferenceSchedule, isPower, placeTeams, realConferences, tieInsFor, validateSetup, type ConferenceDef, type ConferenceSetup, type TieIns } from "./conferences.ts";
-import { answerOffer, capFor, cfpShare, DEAL_GROWTH, fitPay, mediaScore, POWER_AT, realign, soloPay, startDeals, type Move, type RealignState } from "./realign.ts";
+import { answerOffer, capFor, cfpShare, DEAL_GROWTH, fitPay, mediaScore, MIN_MEMBERS, pitchTerms, POWER_AT, realign, soloPay, startDeals, type Move, type RealignState } from "./realign.ts";
 import { INDEPENDENT_HIT, prestigeFor, recordSeason, settle, startBrand, type BrandState } from "./brand.ts";
 import { CONF_MEDIA, SCHOOL_MEDIA, conferenceMedia } from "./finance.ts";
 import { BASE_FILM, USUAL_FILM_HOURS, filmEff, insights, knowledge, tendencies, type Insight } from "./scouting.ts";
@@ -855,6 +855,37 @@ export class Season {
       accept ? `${school} plays its last ${o.from} season in ${o.effective - 1}${o.fee ? ` and owes ${money(o.fee)} to leave` : ""}.` : `${school} stays in the ${o.from}.`, [me]);
   }
 
+  /**
+   * Your pitch for a new conference (realign.ts `pitchTerms`): the schools you'd ask, its TV deal and each
+   * school's answer as things stand now. Schools answer for real at the winter, on the season's final numbers.
+   */
+  pitchPreview(members: number[]): ReturnType<typeof pitchTerms> & { name_taken?: boolean } {
+    const s = this.state, me = s.user_team_id;
+    if (me == null) throw new Error("no user team");
+    const st = s.realign ?? startDeals(s.conferences!, this.mediaScores(), CONF_MEDIA, s.year, s.seed, this.teams, SCHOOL_MEDIA);
+    return pitchTerms({ state: st, conferences: s.conferences!, teams: this.teams, score: this.mediaScores(), user: me, members, year: s.year, pcsa: this.lawOn(), rivals: this.seed.rivalries });
+  }
+
+  /** Send (or, with no schools, take back) your pitch for a new conference; the schools answer at the winter. */
+  pitchConference(name: string, members: number[]): void {
+    const s = this.state, me = s.user_team_id;
+    if (me == null) throw new Error("no user team");
+    if ((s.settings.realignment ?? "market") !== "market") throw new Error("new conferences form only with market realignment");
+    s.realign ??= startDeals(s.conferences!, this.mediaScores(), CONF_MEDIA, s.year, s.seed, this.teams, SCHOOL_MEDIA);
+    if (!members.length) { delete s.realign.pitch; return; }
+    const nm = name.trim().replace(/\s+/g, " ");
+    if (nm.length < 3 || nm.length > 40) throw new Error("give the conference a name (3-40 characters)");
+    if (s.conferences!.some((c) => c.name.toLowerCase() === nm.toLowerCase()) || (s.realign.forming ?? []).some((f) => f.name.toLowerCase() === nm.toLowerCase())) throw new Error("that name is taken");
+    if ((s.realign.pending ?? []).some((p) => p.team_id === me)) throw new Error("your school is already moving");
+    const ids = [...new Set(members.filter((m) => m !== me && this.teamById.get(m)?.level === "fbs"))];
+    const cap = capFor(this.lawOn());
+    if (ids.length + 1 < MIN_MEMBERS || ids.length + 1 > cap) throw new Error(`a conference needs ${MIN_MEMBERS} to ${cap} schools, yours included`);
+    s.realign.pitch = { name: nm, members: ids, year: s.year };
+    const t = this.pitchPreview(ids);
+    this.news(s.date, "conference", `${this.team(me).school} pitches the ${nm}`,
+      `${this.team(me).school} asks ${ids.map((i) => this.team(i).school).join(", ")} to form the ${nm}, on a TV deal of about ${money(t.per)} a school a year. The schools answer after the season.`, [me]);
+  }
+
   /** The league's teams in its conferences: TV money from each conference's deal (or a school's own), prestige as it stands now, in id order. */
   private place(confs: ConferenceDef[]): Team[] {
     const s = this.state, rl = s.realign;
@@ -883,7 +914,7 @@ export class Season {
     }
     const out = realign({
       year: s.year, conferences: s.conferences!, teams: this.teams, state: st, score: this.mediaScores(),
-      mode: s.settings.realignment ?? "market", pcsa: this.lawOn(), seed: s.seed, form, user: s.user_team_id,
+      mode: s.settings.realignment ?? "market", pcsa: this.lawOn(), seed: s.seed, form, user: s.user_team_id, rivals: this.seed.rivalries,
     });
     const key = (cs: ConferenceDef[]) => JSON.stringify(cs.map((c) => [c.name, [...c.members].sort((a, b) => a - b), c.conf_games]).sort());
     // A new conference takes over the bowl tie-ins of the conference most of its schools came from.

@@ -34,7 +34,7 @@ export interface Deal {
   signed_score: number;
 }
 
-export type MoveReason = "invite" | "collapse" | "promotion" | "relegation" | "commissioner" | "independent" | "split" | "breakaway";
+export type MoveReason = "invite" | "collapse" | "promotion" | "relegation" | "commissioner" | "independent" | "split" | "breakaway" | "pitch";
 
 export interface Move {
   team_id: number; from: string; to: string;
@@ -52,7 +52,13 @@ export interface Offer extends Move {
 }
 
 /** A conference being formed: it plays its first season in `effective`. */
-export interface Forming { name: string; tier: "power" | "group"; effective: number; deal: Deal; from: string[]; reason: "split" | "breakaway" }
+export interface Forming { name: string; tier: "power" | "group"; effective: number; deal: Deal; from: string[]; reason: "split" | "breakaway" | "pitch" }
+
+/** Your pitch for a new conference: its name and the schools you asked (yours included). Each school answers at the winter. */
+export interface ConferencePitch { name: string; members: number[]; year: number }
+
+/** A rivalry: two schools and how much it matters to them (1 the great ones, 0.5 the rest). */
+export type Rivalry = [number, number, number];
 
 export interface RealignState {
   deals: Record<string, Deal>;
@@ -72,6 +78,8 @@ export interface RealignState {
   /** Conferences forming, and the season the last one was announced. */
   forming?: Forming[];
   formed?: number;
+  /** Your pitch for a new conference, answered at the winter. */
+  pitch?: ConferencePitch;
 }
 
 /** A conference needs this many schools to keep its deal and automatic bid; under it, it has `GRACE` seasons to rebuild. */
@@ -100,6 +108,16 @@ export const CONF_VALUE = { power: 15_000_000, group: 8_000_000 };
 /** The raise a school wants before it goes independent, and before it joins a conference that doesn't exist yet. */
 const INDEPENDENT_NEED = 1.5, NEW_NEED = 1.4, BREAKAWAY_NEED = 2.5, BREAKAWAY_MILES = 900;
 /** A conference this big can split; a split or breakaway happens at most once every this many seasons, and only with this chance a window. */
+/**
+ * Rivalries in the market: a school that would lose a rivalry by moving discounts the new deal by `RIVAL_SHARE`
+ * per rivalry's weight (and counts one it would gain or keep as much again); a conference sees a school's
+ * rivals among its members as `RIVAL_SCORE` of media score each. Two schools can be invited together (rivals,
+ * or neighbors in the same conference within `PAIR_MILES`): a pair is worth `PAIR_BONUS` more to the
+ * conference than its average (one TV market sold twice, one trip for visiting teams).
+ */
+export const RIVAL_SHARE = 0.06, RIVAL_SCORE = 0.08, PAIR_BONUS = 0.05, PAIR_MILES = 450;
+/** About one winter in five brings one surprise: a TV deal far off its value, a school taking a deal it would usually turn down, or an invite out of nowhere. */
+export const SURPRISE_CHANCE = 0.2;
 const SPLIT_AT = 20, SPLIT_MAX = 1.6, NEW_EVERY = 6, SPLIT_CHANCE = 0.25, BREAKAWAY_CHANCE = 0.1;
 
 /** Real deals' last seasons (approximate, 2025 reporting). */
@@ -207,6 +225,8 @@ export interface RealignInputs {
   form: Map<number, number>;
   /** The user's school: it moves only when you say so. */
   user?: number | null;
+  /** Rivalries (seed rivalries.json): conferences like to keep rivals together, and a school hates to leave its rivals. */
+  rivals?: Rivalry[];
 }
 
 export interface RealignResult {
@@ -293,6 +313,26 @@ export function realign(x: RealignInputs): RealignResult {
     st.offers!.push({ ...m, pay_now: now, pay_then: then });
     news.push([head, body, [m.team_id]]);
   };
+  const rivals = rivalMap(x.rivals);
+  const rw = (id: number, ids: Iterable<number>) => rivalWeight(rivals, id, ids);
+  /** The schools a conference will have once announced moves are done. */
+  const after = (c: ConferenceDef) => new Set([...c.members.filter((m) => !st.pending.some((p) => p.team_id === m && p.from === c.name)), ...st.pending.filter((p) => p.to === c.name).map((p) => p.team_id)]);
+  /** How a move changes a school's rivalries: rivals it would play in its new home against rivals it leaves behind. */
+  const rivalFactor = (id: number, target: Iterable<number>) => {
+    const cur = confOf(id), home = cur && cur.tier !== "independent" ? [...after(cur)].filter((m) => m !== id) : [];
+    return Math.max(0.75, Math.min(1.3, 1 + RIVAL_SHARE * (rw(id, target) - rw(id, home))));
+  };
+  /** Whether a school takes a deal paying `per` to join `target` (by `years`): the raise its tier wants, rivalries weighed, and its exit fee paid back. */
+  const takes = (id: number, per: number, target: Iterable<number>, years: number, close = 1) => {
+    const cur = confOf(id), now = pay(id), fee = feeFor(id, ny);
+    const need = !cur || cur.tier === "independent" ? 1.5 : cur.tier === "power" ? 1.3 : 1.15;
+    return per * rivalFactor(id, target) >= now * need * close && (per - now) * years >= fee;
+  };
+
+  // One surprise some winters (seeded, so replays match).
+  const surprise: "deal" | "bold" | "reach" | null = x.mode === "market" && chance(x.seed, "surprise", ny) < SURPRISE_CHANCE
+    ? (["deal", "bold", "reach"] as const)[mixSeed(x.seed, "surprise-kind", ny) % 3] : null;
+  let surprised = false;
 
   // 0. Offers you didn't answer lapse.
   st.offers = st.offers!.filter((o) => o.effective > ny);
@@ -368,8 +408,17 @@ export function realign(x: RealignInputs): RealignResult {
     const s = scoreOf(c.members);
     if (!d) { st.deals[c.name] = { per_school: fitPay(st, s, ny), expires: ny + cycle(x.seed, c.name, ny) - 1, signed_score: s }; continue; }
     if (d.expires > x.year) { d.per_school = r10k(d.per_school * (1 + DEAL_GROWTH)); continue; }
-    const per = r10k(d.per_school * (1 + DEAL_GROWTH) * Math.exp(st.fit.b * (s - d.signed_score)));
-    news.push([`The ${c.name} signs a new TV deal`, `${money(per)} a school a year through ${ny + cycle(x.seed, c.name, ny) - 1} (was ${money(d.per_school)}).`, []]);
+    let per = r10k(d.per_school * (1 + DEAL_GROWTH) * Math.exp(st.fit.b * (s - d.signed_score)));
+    let why = "";
+    if (surprise === "deal" && !surprised) {
+      // A network overpays to win the rights, or the market goes soft: up 12-25% or down 10-15% from the deal's value.
+      surprised = true;
+      const u = chance(x.seed, "surprise-size", ny), up = chance(x.seed, "surprise-way", ny) < 0.6;
+      per = r10k(per * (up ? 1.12 + 0.13 * u : 0.9 - 0.05 * u));
+      const off = Math.round(100 * Math.abs((up ? 1.12 + 0.13 * u : 0.9 - 0.05 * u) - 1));
+      why = up ? ` A surprise: a new network bid about ${off}% more than the conference's schools were worth.` : ` A surprise: the bidding never got going, and the deal came in about ${off}% under what the conference's schools were worth.`;
+    }
+    news.push([`The ${c.name} signs a new TV deal`, `${money(per)} a school a year through ${ny + cycle(x.seed, c.name, ny) - 1} (was ${money(d.per_school)}).${why}`, []]);
     st.deals[c.name] = { per_school: per, expires: ny + cycle(x.seed, c.name, ny) - 1, signed_score: s };
     const tier = per >= g(POWER_AT) ? "power" : per < g(POWER_FLOOR) ? "group" : c.tier;
     if (tier !== c.tier) news.push([tier === "power" ? `The ${c.name} joins the power conferences` : `The ${c.name} drops out of the power conferences`, "", []]);
@@ -399,30 +448,61 @@ export function realign(x: RealignInputs): RealignResult {
       const shortOf = Math.max(0, MIN_MEMBERS - size);
       const bar = scoreOf(c.members) + (shortOf ? -0.15 : 0.05) + 0.05 * Math.max(0, size - 16);
       const busy = moving();
-      const cands = x.teams.filter((t) => t.level === "fbs" && !c.members.includes(t.id) && !busy.has(t.id) && !recent.has(t.id) && pay(t.id) < d.per_school)
-        .map((t) => ({ t, s: x.score.get(t.id) ?? 0, mi: dist(t.id, c.members) }))
-        .filter((k) => k.s >= bar + 0.15 * (k.mi / 1000))
-        .sort((a, b) => b.s - a.s || a.t.id - b.t.id);
-      let invited = 0;
-      for (const k of cands) {
-        if (invited >= Math.min(Math.max(2, shortOf), room)) break;
-        const cur = confOf(k.t.id);
-        const ind = !cur || cur.tier === "independent";
-        const now = pay(k.t.id);
-        const fee = feeFor(k.t.id, ny);
-        const years = Math.max(1, d.expires - ny);
-        // Independents and power schools like where they are; it takes a bigger raise to move them.
-        const need = ind ? 1.5 : cur?.tier === "power" ? 1.3 : 1.15;
-        if (d.per_school < now * need || (d.per_school - now) * years < fee) continue;
-        const m: Move = { team_id: k.t.id, from: cur?.name ?? INDEPENDENT, to: c.name, announced: x.year, effective: ny + 1, fee, reason: "invite" };
-        invited++;
-        if (isUser(k.t.id)) {
-          offer(m, now, d.per_school, `The ${c.name} invites ${k.t.school}`, `The ${c.name} pays ${money(d.per_school)} a school a year against ${money(now)} where ${k.t.school} is now${fee ? `; leaving the ${m.from} costs ${money(fee)}` : ""}. It needs your answer before the ${ny} season ends.`);
-          continue;
+      const years = Math.max(1, d.expires - ny);
+      const members = after(c);
+      // How much a school adds to the conference: its media score, less the travel, plus its rivals already there.
+      const pool = x.teams.filter((t) => t.level === "fbs" && !c.members.includes(t.id) && !busy.has(t.id) && !recent.has(t.id) && pay(t.id) < d.per_school)
+        .map((t) => ({ id: t.id, e: (x.score.get(t.id) ?? 0) - 0.15 * (dist(t.id, c.members) / 1000) + RIVAL_SCORE * rw(t.id, members) }))
+        .sort((a, b) => b.e - a.e || a.id - b.id);
+      // Options: one school, or two together (rivals or neighbors), the pair worth a little more than its average.
+      const opts: { ids: number[]; e: number }[] = pool.filter((k) => k.e >= bar).map((k) => ({ ids: [k.id], e: k.e }));
+      const near = pool.filter((k) => k.e >= bar - 0.2).slice(0, 14);
+      for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
+        const a = near[i], b = near[j], w = rivals.get(a.id)?.get(b.id) ?? 0;
+        if (Math.max(a.e, b.e) < bar || (!w && (confOf(a.id) !== confOf(b.id) || dist(a.id, [b.id]) > PAIR_MILES)) || isUser(a.id) || isUser(b.id)) continue;
+        const e = (a.e + b.e) / 2 + PAIR_BONUS + RIVAL_SCORE * w;
+        if (e >= bar) opts.push({ ids: [a.id, b.id], e });
+      }
+      opts.sort((a, b) => b.e - a.e || a.ids.length - b.ids.length || a.ids[0] - b.ids[0]);
+      const slots = Math.min(Math.max(2, shortOf), room);
+      const taken = new Set<number>();
+      let used = 0;
+      const join = (ids: number[], note = "") => {
+        for (const id of ids) {
+          const cur = confOf(id), now = pay(id), fee = feeFor(id, ny);
+          const m: Move = { team_id: id, from: cur?.name ?? INDEPENDENT, to: c.name, announced: x.year, effective: ny + 1, fee, reason: "invite" };
+          taken.add(id);
+          if (isUser(id)) {
+            offer(m, now, d.per_school, `The ${c.name} invites ${name(id)}`, `The ${c.name} pays ${money(d.per_school)} a school a year against ${money(now)} where ${name(id)} is now${fee ? `; leaving the ${m.from} costs ${money(fee)}` : ""}. It needs your answer before the ${ny} season ends.`);
+            continue;
+          }
+          announce(m);
         }
-        announce(m);
-        news.push([`${k.t.school} will join the ${c.name} in ${ny + 1}`,
-          `The ${c.name} pays ${money(d.per_school)} a school a year against ${money(now)} where ${k.t.school} is now${fee ? `; it owes the ${m.from} ${money(fee)} to leave` : ""}.`, [k.t.id]]);
+        const ai = ids.filter((id) => !isUser(id));
+        if (!ai.length) return;
+        const both = ai.map(name).join(" and ");
+        news.push([`${both} will join the ${c.name} in ${ny + 1}`,
+          `The ${c.name} pays ${money(d.per_school)} a school a year against ${ai.map((id) => `${money(pay(id))} at ${name(id)}`).join(" and ")}${ai.some((id) => feeFor(id, ny)) ? `; exit fees ${ai.map((id) => money(feeFor(id, ny))).join(" and ")}` : ""}.${ai.length > 1 ? (rivals.get(ai[0])?.get(ai[1]) ? " The rivals move together." : " The two came as a package.") : ""}${note}`, ai]);
+      };
+      for (const o of opts) {
+        if (used >= slots) break;
+        if (o.ids.length > slots - used || o.ids.some((id) => taken.has(id))) continue;
+        const partner = (id: number) => [...members, ...o.ids.filter((k) => k !== id)];
+        let yes = o.ids.every((id) => takes(id, d.per_school, partner(id), years));
+        let note = "";
+        // A surprise: a school close to yes takes the deal anyway.
+        if (!yes && surprise === "bold" && !surprised && o.ids.length === 1 && !isUser(o.ids[0]) && takes(o.ids[0], d.per_school, partner(o.ids[0]), years, 0.85)) {
+          yes = true; surprised = true;
+          note = ` A surprise: the numbers said ${name(o.ids[0])} would stay, but it took the deal.`;
+        }
+        if (!yes) continue;
+        join(o.ids, note);
+        used += o.ids.length;
+      }
+      // A surprise: a conference reaches for a school it would usually pass over.
+      if (surprise === "reach" && !surprised && used < slots) {
+        const k = pool.find((q) => q.e < bar && q.e >= bar - 0.25 && !taken.has(q.id) && !isUser(q.id) && takes(q.id, d.per_school, members, years));
+        if (k) { surprised = true; join([k.id], ` A surprise: ${name(k.id)} wasn't on anyone's list for the ${c.name}.`); used++; }
       }
     }
 
@@ -436,7 +516,8 @@ export function realign(x: RealignInputs): RealignResult {
           if (busy.has(id) || recent.has(id)) continue;
           const alone = soloPay(st, x.score.get(id) ?? 0, ny);
           const fee = feeFor(id, ny), years = 6;
-          const stay = d.per_school + cfpShare(c, d.per_school, ny);
+          // Leaving its rivals behind costs it too (an independent keeps them only as non-conference games).
+          const stay = (d.per_school + cfpShare(c, d.per_school, ny)) * (1 + RIVAL_SHARE * 0.5 * rw(id, [...after(c)].filter((m) => m !== id)));
           const go = alone + cfpShare(null, alone, ny) - fee / years - g(CONF_VALUE[c.tier === "power" ? "power" : "group"]);
           if (go < stay * INDEPENDENT_NEED) continue;
           const m: Move = { team_id: id, from: c.name, to: ind.name, announced: x.year, effective: ny + 1, fee, reason: "independent" };
@@ -449,11 +530,32 @@ export function realign(x: RealignInputs): RealignResult {
       }
     }
 
-    // 7. New conferences: at most one every few seasons.
+    // 7. Your pitch for a new conference: every school you asked answers for itself.
+    if (st.pitch && x.user != null) answerPitch(st.pitch);
+    st.pitch = undefined;
+
+    // 8. New conferences: at most one every few seasons.
     if (ny - (st.formed ?? -99) >= NEW_EVERY) formNew();
   }
+  st.pitch = undefined;
   fixGames();
   return { conferences: confs, state: st, news, folded, inherit, charges, hits };
+
+  function answerPitch(p: ConferencePitch): void {
+    const terms = pitchTerms({ state: st, conferences: confs, teams: x.teams, score: x.score, user: x.user!, members: p.members, year: x.year, pcsa: x.pcsa, rivals: x.rivals });
+    const yes = terms.rows.filter((r) => r.yes).map((r) => r.team_id);
+    const no = terms.rows.filter((r) => !r.yes);
+    if (!terms.forms || confs.some((c) => c.name === p.name) || st.forming!.some((f) => f.name === p.name)) {
+      news.push([`The ${p.name} falls short`, `${yes.length} of the ${terms.rows.length} schools ${name(x.user!)} asked said yes; a conference needs ${MIN_MEMBERS}. ${no.length ? `Turned down: ${no.map((r) => `${name(r.team_id)} (${r.why})`).join(", ")}.` : ""}`, [x.user!]]);
+      return;
+    }
+    const members = [x.user!, ...yes];
+    st.forming!.push({ name: p.name, tier: terms.tier, effective: ny + 1, deal: { per_school: r10k(terms.per * (1 + DEAL_GROWTH)), expires: ny + cycle(x.seed, p.name, ny), signed_score: scoreOf(members) },
+      from: members.map((id) => confOf(id)?.name ?? INDEPENDENT), reason: "pitch" });
+    for (const id of members) announce({ team_id: id, from: confOf(id)?.name ?? INDEPENDENT, to: p.name, announced: x.year, effective: ny + 1, fee: feeFor(id, ny), reason: "pitch" });
+    st.formed = ny;
+    news.push([`A new conference: the ${p.name}`, `${name(x.user!)}'s pitch worked: ${members.map(name).join(", ")} will play in the ${p.name} from ${ny + 1}, on a TV deal of about ${money(terms.per)} a school a year.${no.length ? ` Turned down: ${no.map((r) => name(r.team_id)).join(", ")}.` : ""}`, members]);
+  }
 
   /** A huge conference splits at its deal's end, or the best Group of Six schools of a region break away. */
   function formNew(): void {
@@ -491,7 +593,7 @@ export function realign(x: RealignInputs): RealignResult {
       const near = best.filter((id) => id === lead || dist(id, [lead]) <= BREAKAWAY_MILES).slice(0, 10);
       if (near.length < MIN_MEMBERS) continue;
       const per = fitPay(st, scoreOf(near), ny) * resid;
-      const willing = near.filter((id) => per >= pay(id) * BREAKAWAY_NEED && (per - pay(id)) * 6 >= feeFor(id, ny));
+      const willing = near.filter((id) => per * rivalFactor(id, near) >= pay(id) * BREAKAWAY_NEED && (per - pay(id)) * 6 >= feeFor(id, ny));
       if (willing.length < MIN_MEMBERS) continue;
       if (chance(x.seed, "breakaway", lead, ny) >= BREAKAWAY_CHANCE) return;
       start(willing, (id) => confOf(id)!.name, per, per >= g(POWER_AT) ? "power" : "group", "breakaway", false,
@@ -519,3 +621,90 @@ export function answerOffer(st: RealignState, confs: ConferenceDef[], teamId: nu
 }
 
 function money(x: number): string { return x >= 1_000_000 ? `$${(x / 1_000_000).toFixed(1)}M` : `$${Math.round(x / 1000)}K`; }
+
+/** Rivalries by school: each school's rivals and their weights. */
+export function rivalMap(rows: Rivalry[] | undefined): Map<number, Map<number, number>> {
+  const m = new Map<number, Map<number, number>>();
+  for (const [a, b, w] of rows ?? []) {
+    (m.get(a) ?? m.set(a, new Map()).get(a)!).set(b, w);
+    (m.get(b) ?? m.set(b, new Map()).get(b)!).set(a, w);
+  }
+  return m;
+}
+function rivalWeight(m: Map<number, Map<number, number>>, id: number, ids: Iterable<number>): number {
+  const mine = m.get(id);
+  if (!mine) return 0;
+  let w = 0;
+  for (const k of ids) if (k !== id) w += mine.get(k) ?? 0;
+  return w;
+}
+
+export interface PitchInputs {
+  state: RealignState; conferences: ConferenceDef[]; teams: Team[]; score: Map<number, number>;
+  /** Your school (it is in the pitch whatever the list says), the schools you ask, and the season just played. */
+  user: number; members: number[]; year: number; pcsa: boolean; rivals?: Rivalry[];
+}
+export interface PitchRow {
+  team_id: number; conference: string;
+  /** TV money now and in the new conference (dollars a year), its exit fee, rivals it keeps or gains there and leaves behind. */
+  now: number; then: number; fee: number; rivals_with: string[]; rivals_left: string[];
+  yes: boolean; why: string;
+}
+
+/**
+ * What a pitch for a new conference looks like: its TV deal (from the fit across real conferences at the
+ * schools' average media score, times what conferences of that tier actually get against the fit, and never
+ * more than 10% over the richest conference deal), its tier,
+ * and each school's answer as things stand. A school answers for itself, the way it answers an invitation:
+ * it wants the raise its tier wants (15% Group of Six, 30% power, 50% independent) with rivalries weighed
+ * (kept or joined count for, left behind against) and its exit fee paid back within six seasons; a school
+ * already moving, or that moved in the last four seasons, says no. With eight yeses (yours counts) it forms.
+ */
+export function pitchTerms(x: PitchInputs): { per: number; tier: "power" | "group"; forms: boolean; rows: PitchRow[] } {
+  const st = x.state, ny = x.year + 1, cap = capFor(x.pcsa);
+  const byId = new Map(x.teams.map((t) => [t.id, t]));
+  const confOf = (id: number) => x.conferences.find((c) => c.members.includes(id));
+  const members = [x.user, ...new Set(x.members.filter((m) => m !== x.user && byId.get(m)?.level === "fbs"))].slice(0, cap);
+  const rivals = rivalMap(x.rivals);
+  const pay = (id: number) => { const c = confOf(id); return !c || c.tier === "independent" ? st.solo?.[id]?.per_school ?? 1_000_000 : st.deals[c.name]?.per_school ?? 0; };
+  const feeFor = (id: number) => { const c = confOf(id), d = c && c.tier !== "independent" ? st.deals[c.name] : null; return d ? r10k(d.per_school * (d.expires - ny >= 2 ? 2 : 0.5)) : 0; };
+  const busy = new Set([...st.pending.map((p) => p.team_id), ...(st.offers ?? []).map((o) => o.team_id)]);
+  const recent = new Set(st.history.filter((h) => h.effective > ny - 4).map((h) => h.team_id));
+  const terms = (ids: number[]) => {
+    const s = avg(ids.map((m) => x.score.get(m) ?? 0)), fit = fitPay(st, s, ny);
+    const tierOf = (pay: number) => (pay >= grown(POWER_AT, ny) ? "power" : "group") as "power" | "group";
+    // What conferences of the tier it would land in get against the fit (Group of Six deals run well under it).
+    const resid = (tier: string) => avg(x.conferences.filter((c) => c.tier === tier && st.deals[c.name] && c.members.length).map((c) => st.deals[c.name].per_school / fitPay(st, avg(c.members.map((m) => x.score.get(m) ?? 0)), ny))) || 1;
+    let per = fit * resid(tierOf(fit));
+    per = per * (tierOf(per) === tierOf(fit) ? 1 : resid(tierOf(per)) / resid(tierOf(fit)));
+    // The fit doesn't reach far above the real conferences: no network pays much more than the richest deal there is.
+    per = r10k(Math.min(per, 1.1 * Math.max(0, ...Object.values(st.deals).map((d) => d.per_school))));
+    return { per, tier: tierOf(per) };
+  };
+  const answer = (ids: number[], per: number): PitchRow[] => ids.filter((id) => id !== x.user).map((id) => {
+    const c = confOf(id), now = pay(id), fee = feeFor(id);
+    const home = c && c.tier !== "independent" ? c.members.filter((m) => m !== id) : [];
+    const mine = rivals.get(id) ?? new Map<number, number>();
+    const withR = [...mine.keys()].filter((r) => ids.includes(r)), leftR = [...mine.keys()].filter((r) => home.includes(r) && !ids.includes(r));
+    const factor = Math.max(0.75, Math.min(1.3, 1 + RIVAL_SHARE * (rivalWeight(rivals, id, ids) - rivalWeight(rivals, id, home.filter((m) => !ids.includes(m))))));
+    const need = !c || c.tier === "independent" ? 1.5 : c.tier === "power" ? 1.3 : 1.15;
+    let why = "";
+    if (busy.has(id)) why = "already moving";
+    else if (recent.has(id)) why = "just changed conferences";
+    else if (per * factor < now * need) why = per <= now ? "would earn less" : leftR.length && per >= now * need ? "won't leave its rivals" : "not enough of a raise";
+    else if ((per - now) * 6 < fee) why = "exit fee too steep";
+    return { team_id: id, conference: c?.name ?? INDEPENDENT, now, then: per, fee, rivals_with: withR.map((r) => byId.get(r)?.school ?? String(r)), rivals_left: leftR.map((r) => byId.get(r)?.school ?? String(r)), yes: !why, why: why || "yes" };
+  });
+  // The deal is priced on the schools that say yes: ask, see who is in, price again (a few rounds).
+  let t = terms(members), rows = answer(members, t.per);
+  for (let i = 0; i < 3; i++) {
+    const inIds = [x.user, ...rows.filter((r) => r.yes).map((r) => r.team_id)];
+    if (inIds.length < MIN_MEMBERS) break;
+    const t2 = terms(inIds);
+    if (t2.per === t.per) break;
+    t = t2;
+    rows = answer(members, t.per).map((r) => ({ ...r }));
+  }
+  const yes = rows.filter((r) => r.yes).length + 1;
+  return { per: t.per, tier: t.tier, forms: yes >= MIN_MEMBERS, rows };
+}

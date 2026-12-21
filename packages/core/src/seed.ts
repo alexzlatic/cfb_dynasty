@@ -32,6 +32,7 @@ export function loadSeed(dir = DEFAULT_SEED_DIR): SeedBundle {
     recruiting: loadRecruiting(dir, manifest.season),
     coach_pool: existsSync(join(dir, "coach_pool.json")) ? read(dir, "coach_pool.json") : undefined,
     history: loadHistory(dir, manifest.season),
+    rivalries: existsSync(join(dir, "rivalries.json")) ? (read(dir, "rivalries.json") as { rows: [number, number, number][] }).rows : undefined,
   };
 }
 

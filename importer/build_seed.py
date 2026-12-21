@@ -345,6 +345,42 @@ def add_prestige(teams, refresh: bool) -> None:
 
 
 # ---- main -------------------------------------------------------------------------------------
+def build_rivalries(teams, refresh: bool) -> dict:
+    """Rivalries from 30 seasons of regular-season games: series that kept being played (18+ of 30) as a
+    season's last game, at a neutral site or out of conference (weight 1 for the strongest, 0.5 for the rest),
+    plus series of 15+ seasons that nearly always closed the year (Kansas-Missouri) and same-state series of 28+."""
+    level = {t["id"]: t["level"] for t in teams}
+    state = {t["id"]: (t.get("venue") or {}).get("state") for t in teams}
+    played, last, nonconf, neutral = defaultdict(set), Counter(), Counter(), Counter()
+    for y in range(SEASON - 30, SEASON):
+        games = pull(f"/games?year={y}&seasonType=regular", refresh)
+        lw = {}
+        for g in games:
+            for t in (g["homeId"], g["awayId"]):
+                lw[t] = max(lw.get(t, 0), g["week"])
+        for g in games:
+            h, a = g["homeId"], g["awayId"]
+            k = tuple(sorted((h, a)))
+            if y in played[k]:
+                continue
+            played[k].add(y)
+            last[k] += g["week"] in (lw[h], lw[a])
+            nonconf[k] += not g.get("conferenceGame")
+            neutral[k] += bool(g.get("neutralSite"))
+    rows = []
+    for (a, b), ys in played.items():
+        if level.get(a) != "fbs" or level.get(b) != "fbs":
+            continue
+        n, recent, share = len(ys), sum(1 for y in ys if y >= SEASON - 10), last[(a, b)] / len(ys)
+        strong = (n >= 18 and (share >= 0.5 or neutral[(a, b)] >= 10 or (nonconf[(a, b)] >= 15 and recent >= 7))) \
+            or (n >= 15 and share >= 0.8) or (n >= 28 and state[a] == state[b])
+        weak = n >= 18 and (share >= 0.4 or nonconf[(a, b)] >= 5 or neutral[(a, b)] >= 5)
+        if strong or weak:
+            rows.append([a, b, 1.0 if strong else 0.5])
+    return {"source": f"CFBD regular-season games {SEASON - 30}-{SEASON - 1} (importer/build_seed.py build_rivalries)",
+            "fields": ["team_a", "team_b", "weight"], "rows": sorted(rows)}
+
+
 def main() -> None:
     global SEASON, OUT
     ap = argparse.ArgumentParser()
@@ -463,6 +499,7 @@ def main() -> None:
                     ids |= {g.get("homeId"), g.get("awayId")}
             cfp += [[y, i] for i in sorted(x for x in ids if x is not None)]
         write(f"history/playoff_{SEASON - 3}_{SEASON - 1}.json", {"fields": ["year", "team_id"], "rows": cfp})
+        write("rivalries.json", build_rivalries(teams, args.refresh))
 
     write("manifest.json", {
         "season": SEASON, "start_date": start, "built": datetime.now(EASTERN).isoformat(timespec="seconds"),

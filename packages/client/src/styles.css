@@ -741,3 +741,7 @@ table.pitchparts tr.total td { font-weight: 700; border-top: 2px solid var(--lin
 .continue .go { color: var(--accent-ink); }
 .filters button.on, .seg button.on, .needs-grid .need.on { background: #0e2230; color: var(--accent); border-color: #2b6a92; }
 table.grid tr.mine td, div.mine, span.mine { background: var(--mine); }
+
+/* Conferences: your pitch for a new conference */
+.pitch td.good { color: var(--up); }
+.pitch .row input { min-width: 14rem; }

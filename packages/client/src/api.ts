@@ -8,6 +8,13 @@ export type ConferencesView = {
   /** Independents' own TV deals by team id; a move waiting on your answer; conferences forming; conferences short of eight (the season they first played short). */
   solo: Record<string, { per_school: number; expires: number }>; offer: (ConfMove & { pay_now: number; pay_then: number }) | null;
   forming: { name: string; tier: string; effective: number; deal: { per_school: number }; reason: string }[]; short: Record<string, number>;
+  /** Your pitch for a new conference, if you sent one this season. */
+  pitch: { name: string; members: number[]; year: number } | null;
+};
+/** A pitch for a new conference as things stand: its TV deal, tier and each school's answer (they answer for real after the season). */
+export type PitchView = {
+  per: number; tier: "power" | "group"; forms: boolean;
+  rows: { team_id: number; conference: string; now: number; then: number; fee: number; rivals_with: string[]; rivals_left: string[]; yes: boolean; why: string }[];
 };
 export type CareerView = Career & { security: number; label: string };
 
@@ -319,6 +326,7 @@ export const api = {
     req<{ id: string }>("/api/leagues", { method: "POST", body: JSON.stringify({ name, team_id, settings, career, conferences }) }),
   seedConferences: () => req<{ conferences: ConferenceDef[]; tie_ins: TieIns; bowls: { name: string; ny6: boolean; sides: [string[], string[]] }[]; pcsa_cap: number }>("/api/seed/conferences"),
   conferences: (id: string) => req<ConferencesView>(`/api/leagues/${id}/conferences`),
+  pitchPreview: (id: string, members: number[]) => req<PitchView>(`/api/leagues/${id}/conferences/pitch?members=${members.join(",")}`),
   seedCoaches: () => req<Record<number, Pick<Coach, "first" | "last" | "career">>>("/api/seed/coaches"),
   career: (id: string) => req<{ career: CareerView | null; trail: (SecurityStep & { game: GameRow })[]; coach: CoachView | null; offers: JobOffer[]; carousel: { open: boolean; close: string } | null }>(`/api/leagues/${id}/career`),
   staff: (id: string, role?: Role) => req<StaffData>(`/api/leagues/${id}/staff` + (role ? `?role=${role}` : "")),

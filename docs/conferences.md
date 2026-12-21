@@ -59,6 +59,25 @@ conference schedule.
     (power) or 50% (independents). Moves are announced after a season and take effect a season later; a
     school that moved stays put for four seasons. The exit fee is charged in the school's last season in
     its old conference, and that conference's other schools split it.
+  - **Rivalries** (`data/seed/<week>/rivalries.json`, built by `importer/build_seed.py` from 30 seasons of
+    games: 89 pairs that kept meeting as a season's last game, at a neutral site or out of conference, weight 1
+    for the great ones and 0.5 for the rest). A school counts 6% of a new deal per rivalry weight it would keep
+    or gain there and loses as much per rival it leaves behind (the effect is capped at -25%/+30%). A conference
+    sees a school's rivals among its members as 0.08 of media score each.
+  - **Pairs.** A conference can invite two schools together, rivals or neighbors from the same conference
+    within 450 miles (Utah and BYU, Clemson and Miami), each answering for itself with its partner counted.
+    A pair is worth 0.05 of media score more than its average, so packages are often chosen first.
+  - **Surprises.** About one winter in five (seeded, so a replay matches) brings one: a renewing deal 12-25%
+    over or 10-15% under its value, a school that takes an invitation the numbers say it would turn down (within
+    15%), or a conference reaching for a school just under its bar. The news says when something was a surprise.
+  - **Your pitch.** League > Conferences > Propose a new conference: name it and pick schools (8 to the cap,
+    yours included). The panel prices the deal (the fit at the schools' average score, times what conferences of
+    that tier get against the fit, never more than 10% over the richest deal there is) and shows each school's
+    answer as things stand. Every school answers for itself at the winter like an invitation: the raise its tier
+    wants, rivalries weighed, its exit fee paid back within six seasons, no school that is already moving or moved
+    in the last four seasons. With 8 yeses the conference forms and plays a season later (your exit fee is
+    charged like anyone's); otherwise the news lists who turned it down and why. One pitch a season
+    (`pitch_conference`), changed or taken back until the season ends.
   - **Your school is asked.** An invitation or a case for going independent becomes an offer on League >
     Conferences; nothing moves until you answer (`answer_invite`), and an unanswered offer lapses at the
     next rollover.

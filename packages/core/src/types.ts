@@ -174,6 +174,8 @@ export interface SeedBundle {
   coach_pool?: { first: string; last: string; career: Coach["career"] }[];
   /** Real seasons before the league: records, recruiting classes and playoff fields (brand.ts); absent in old seeds. */
   history?: BrandHistory;
+  /** Rivalries from 30 seasons of games ([team a, team b, weight]); absent in old seeds. */
+  rivalries?: [number, number, number][];
 }
 
 export interface TeamPlayers {

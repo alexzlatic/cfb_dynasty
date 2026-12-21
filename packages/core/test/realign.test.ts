@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEAL_GROWTH, GRACE, MAX_STEP, Season, answerOffer, formula, loadSeed, prestigeFor, realign, recordSeason, runSim, settle, startBrand, type ConferenceDef, type RealignInputs } from "../src/index.ts";
+import { DEAL_GROWTH, GRACE, MAX_STEP, Season, answerOffer, pitchTerms, formula, loadSeed, prestigeFor, realign, recordSeason, runSim, settle, startBrand, type ConferenceDef, type RealignInputs } from "../src/index.ts";
 
 const seed = loadSeed();
 const base = Season.create(seed, { seed: 3 });
@@ -232,6 +232,79 @@ describe("realignment", () => {
     // Prestige moved with the season.
     expect(Object.keys(next.state.prestige ?? {}).length).toBeGreaterThan(100);
   }, 240_000);
+});
+
+describe("rivalries, pairs, surprises and your pitch", () => {
+  const rv = (over: Partial<RealignInputs> = {}) => inputs({ rivals: seed.rivalries, ...over });
+
+  it("loads the great rivalries from 30 seasons of games", () => {
+    const has = (a: string, b: string) => seed.rivalries!.find(([x, y]) => (x === id(a) && y === id(b)) || (x === id(b) && y === id(a)));
+    expect(has("Michigan", "Ohio State")?.[2]).toBe(1);
+    expect(has("Texas", "Texas A&M")?.[2]).toBe(1);
+    expect(has("BYU", "Utah")?.[2]).toBe(1);
+    expect(has("Alabama", "Ohio State")).toBeUndefined();
+  });
+
+  it("a conference can invite two rivals together", () => {
+    const score = new Map(base.mediaScores());
+    score.set(id("BYU"), 3.2); score.set(id("Utah"), 3.2);
+    const out = realign(rv({ score, year: 2028, seed: 5 }));
+    const to = out.state.pending.filter((p) => p.team_id === id("BYU") || p.team_id === id("Utah"));
+    expect(to).toHaveLength(2);
+    expect(to[0].to).toBe(to[1].to);
+    expect(out.news.some(([h, b]) => /BYU and Utah|Utah and BYU/.test(h) && /rivals move together/.test(b))).toBe(true);
+  });
+
+  it("surprises are rare, seeded and labeled", () => {
+    let n = 0;
+    for (let sd = 1; sd <= 40; sd++) {
+      const a = realign(rv({ seed: sd, year: 2028 })), b = realign(rv({ seed: sd, year: 2028 }));
+      expect(a.news).toEqual(b.news);
+      if (a.news.some(([, body]) => body.includes("A surprise"))) n++;
+    }
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(16);
+  });
+
+  it("your pitch: each school answers for itself, rivals and exit fees weighed, and eight yeses form it", () => {
+    const boise = id("Boise State");
+    const ask = ["San Diego State", "Fresno State", "UNLV", "Memphis", "Tulane", "James Madison", "Utah State", "Air Force", "Washington State", "Ohio State"].map(id);
+    const t = pitchTerms({ state: base.state.realign!, conferences: base.state.conferences!, teams: base.teams, score: base.mediaScores(), user: boise, members: ask, year: 2026, pcsa: true, rivals: seed.rivalries });
+    const row = (s: string) => t.rows.find((r) => r.team_id === id(s))!;
+    expect(row("Ohio State").yes).toBe(false);
+    expect(row("Ohio State").why).toBe("would earn less");
+    expect(row("UNLV").rivals_left).toContain("Nevada");
+    expect(row("San Diego State").yes).toBe(true);
+    expect(t.forms).toBe(true);
+    // At the winter the schools that said yes move a season later, yours with them.
+    const st = structuredClone(base.state.realign!);
+    st.pitch = { name: "Western Football League", members: ask, year: 2026 };
+    const out = realign(rv({ state: st, user: boise, pcsa: true }));
+    const f = out.state.forming!.find((k) => k.name === "Western Football League")!;
+    expect(f.reason).toBe("pitch");
+    const going = out.state.pending.filter((p) => p.to === f.name).map((p) => p.team_id);
+    expect(going).toContain(boise);
+    expect(going).not.toContain(id("Ohio State"));
+    expect(going.length).toBeGreaterThanOrEqual(8);
+    expect(out.state.pitch).toBeUndefined();
+    // Too few yeses and it falls short, nobody moves.
+    st.pitch = { name: "Tiny League", members: ask.slice(0, 3).concat(id("Ohio State"), id("Georgia"), id("Texas"), id("Alabama")), year: 2026 };
+    const flop = realign(rv({ state: st, user: boise, pcsa: true }));
+    expect(flop.state.forming!.some((k) => k.name === "Tiny League")).toBe(false);
+    expect(flop.news.some(([h]) => h === "The Tiny League falls short")).toBe(true);
+  });
+
+  it("a pitch goes through the season: checked, stored for the winter, and taken back with no schools", () => {
+    const s = Season.create(seed, { seed: 3, user_team_id: id("Boise State") } as never);
+    const ask = ["San Diego State", "Fresno State", "UNLV", "Memphis", "Tulane", "James Madison", "Utah State", "Air Force"].map(id);
+    expect(() => s.pitchConference("SEC", ask)).toThrow(/taken/);
+    expect(() => s.pitchConference("Western League", ask.slice(0, 3))).toThrow(/needs 8/);
+    s.pitchConference("Western League", ask);
+    expect(s.state.realign!.pitch).toMatchObject({ name: "Western League", members: ask });
+    expect(s.pitchPreview(ask).rows).toHaveLength(8);
+    s.pitchConference("", []);
+    expect(s.state.realign!.pitch).toBeUndefined();
+  });
 });
 
 describe("brand", () => {
