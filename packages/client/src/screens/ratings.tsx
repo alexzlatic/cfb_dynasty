@@ -23,6 +23,7 @@ export function Dial({ v, label, range, faded = false }: { v: number; label: str
         <text x="32" y="38" textAnchor="middle">{v}</text>
       </svg>
       <div className="dlabel">{label}</div>
+      <b className="dnum">{v}</b>
       {range && <div className="drange">{range[0]}-{range[1]}</div>}
       <Stars v={v} label={label} />
     </div>

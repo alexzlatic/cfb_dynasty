@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLeague, useData } from "../App.tsx";
 import { api, type Agenda, type AgendaItem } from "../api.ts";
-import { Logo, TeamName, fmtDate, money, shortDate } from "../util.tsx";
+import { Logo, TeamName, fmtDate, fmtKick, money, shortDate } from "../util.tsx";
 import { recruitStars } from "./ratings.tsx";
 import { GameTable, NewsList, Panel } from "./common.tsx";
 import { CareerCard } from "./Career.tsx";
@@ -49,19 +49,13 @@ export function Home() {
           <label key={m.key}><input type="checkbox" checked={mods.has(m.key)} onChange={(e) => setMod(m.key, e.target.checked)} /> {m.label}</label>
         ))}</span>}
       </div>
-      <div className="cols">
+      {state.champion != null && <div className="banner"><Logo team={team(state.champion)} size={40} /> {team(state.champion)?.school} are national champions</div>}
+      {mine && state.my_next_game && <NextGame />}
+      <div className="homegrid">
         <div>
-          {state.champion != null && <div className="banner"><Logo team={team(state.champion)} size={40} /> {team(state.champion)?.school} are national champions</div>}
-          {my != null && state.my_next_game?.date === state.date && (
-            <div className="banner gameday">
-              Game day: {team(state.my_next_game.away_id)?.school} {state.my_next_game.neutral ? "vs" : "at"} {team(state.my_next_game.home_id)?.school}
-              <a className="button primary" href={`#/l/${id}/live`}>Play it live</a>
-              <span className="small muted">or sim the day and your coordinators play it</span>
-            </div>
-          )}
           {state.agenda && <ThisTimeOfYear a={state.agenda} />}
           {mine && show("team") && (
-            <Panel title={<>My Team: {team(my)?.school} ({rec.w}-{rec.l}{rec.cw + rec.cl ? `, ${rec.cw}-${rec.cl} conf.` : ""}){dash?.team.rank ? <span className="muted"> · No. {dash.team.rank}</span> : null}</>}
+            <div className="hometeam"><Panel title={<>My Team: {team(my)?.school} ({rec.w}-{rec.l}{rec.cw + rec.cl ? `, ${rec.cw}-${rec.cl} conf.` : ""}){dash?.team.rank ? <span className="muted"> · No. {dash.team.rank}</span> : null}</>}
               right={<><a href={`#/l/${id}/team/${my}`}>Roster</a> · <a href={`#/l/${id}/depth/${my}`}>Depth chart</a></>}>
               <h4>Up next</h4>
               <GameTable games={next} showDate />
@@ -75,6 +69,19 @@ export function Home() {
                   ))}</tbody></table>
                 </>
               )}
+            </Panel></div>
+          )}
+        </div>
+        <div>
+          {state.career && <CareerCard c={state.career} />}
+          {mine && show("stats") && dash && (
+            <Panel title="Stats: team leaders" right={<a href={`#/l/${id}/stats/players`}>All stats</a>}>
+              {dash.stats.team && dash.stats.team.gp > 0 && <p className="small muted">{(dash.stats.team.pf / dash.stats.team.gp).toFixed(1)} points a game scored, {(dash.stats.team.pa / dash.stats.team.gp).toFixed(1)} allowed</p>}
+              {dash.stats.leaders.length ? (
+                <table className="grid tight"><tbody>{dash.stats.leaders.map((x) => (
+                  <tr key={x.key}><td className="muted">{x.label}</td><td>{x.pos} <a href={`#/l/${id}/player/${x.pid}`}>{x.name}</a></td><td className="num">{x.value}</td></tr>
+                ))}</tbody></table>
+              ) : <p className="muted small">No games played yet.</p>}
             </Panel>
           )}
           {mine && show("recruiting") && dash?.recruiting && (
@@ -111,17 +118,6 @@ export function Home() {
           )}
         </div>
         <div>
-          {state.career && <CareerCard c={state.career} />}
-          {mine && show("stats") && dash && (
-            <Panel title="Stats: team leaders" right={<a href={`#/l/${id}/stats/players`}>All stats</a>}>
-              {dash.stats.team && dash.stats.team.gp > 0 && <p className="small muted">{(dash.stats.team.pf / dash.stats.team.gp).toFixed(1)} points a game scored, {(dash.stats.team.pa / dash.stats.team.gp).toFixed(1)} allowed</p>}
-              {dash.stats.leaders.length ? (
-                <table className="grid tight"><tbody>{dash.stats.leaders.map((x) => (
-                  <tr key={x.key}><td className="muted">{x.label}</td><td>{x.pos} <a href={`#/l/${id}/player/${x.pid}`}>{x.name}</a></td><td className="num">{x.value}</td></tr>
-                ))}</tbody></table>
-              ) : <p className="muted small">No games played yet.</p>}
-            </Panel>
-          )}
           {show("league") && (
             <>
               {dash?.league && (
@@ -176,7 +172,8 @@ function ThisTimeOfYear({ a }: { a: Agenda }) {
   if (!a.now.length && !a.watch.length && !a.ahead.length) return null;
   return (
     <div className="needsyou agenda">
-      <div className="agenda-head"><h3>{a.label}</h3><span className="small muted">{a.blurb}</span></div>
+      <h3 className="agenda-head">{a.label}{a.now.length > 0 && <span className="right count">{a.now.length} need{a.now.length === 1 ? "s" : ""} you</span>}</h3>
+      <p className="small muted agenda-blurb">{a.blurb}</p>
       {a.now.length > 0 ? (
         <>
           <h4>Needs you now</h4>
@@ -211,5 +208,26 @@ function Items({ items, href, watch }: { items: AgendaItem[]; href: (to: string)
         <td><a href={href(x.to)}>{x.text}</a>{x.why && <span className="small muted"> {x.why}</span>}</td>
       </tr>
     ))}</tbody></table>
+  );
+}
+
+/** The next game, scorebug style: who, where and when, with the week's prep one click away. */
+function NextGame() {
+  const { id, state, team, rank } = useLeague();
+  const g = state.my_next_game!;
+  const side = (tid: number) => {
+    const t = team(tid), r = rank(tid);
+    return <a className="ng-team" href={`#/l/${id}/team/${tid}`}><Logo team={t} size={44} /><span className="ng-name">{r ? <span className="ng-rank">#{r}</span> : null}{t?.school}</span></a>;
+  };
+  const today = g.date === state.date;
+  return (
+    <section className={"nextgame" + (today ? " today" : "")}>
+      <div className="ng-when mono">{today ? "GAME DAY" : "UP NEXT"} · {fmtDate(g.date).toUpperCase()}{g.kickoff_et ? ` · ${fmtKick(g.kickoff_et).toUpperCase()}` : ""}</div>
+      <div className="ng-match">{side(g.away_id)}<span className="ng-at">{g.neutral ? "vs" : "at"}</span>{side(g.home_id)}</div>
+      <div className="ng-go">
+        {today ? <><a className="button primary" href={`#/l/${id}/live`}>Play it live</a><span className="small muted">or sim the day and your coordinators play it</span></>
+          : <><a className="button" href={`#/l/${id}/strategy/reports`}>Scout report</a><a className="button primary" href={`#/l/${id}/plan`}>Game plan</a></>}
+      </div>
+    </section>
   );
 }
