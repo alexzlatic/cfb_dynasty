@@ -256,13 +256,25 @@ export interface DraftView {
 }
 export interface ClassRank { team_id: number; points: number; commits: number; five: number; four: number }
 
+/** The Home dashboard's modules for your school. */
+export interface HomeData {
+  team: { record: { w: number; l: number; cw: number; cl: number } | null; rank: number | null; injured: { pid: number; name: string; pos: string; type: string; back: string }[] };
+  recruiting: { cls: number; commits: number; signed: number; board: number; auto: boolean; rank: number | null; top: { pid: number; name: string; pos: string; stars: number; signed: boolean }[] } | null;
+  money: { pool: RosterPool | null; surplus: number | null };
+  stats: { leaders: { key: string; label: string; pid: number; name: string; pos: string; value: number }[]; team: { gp: number; pf: number; pa: number } | null };
+  league: { conference: string; rows: { team_id: number; w: number; l: number; cw: number; cl: number }[] } | null;
+}
+
 export interface LeagueState {
   id: string; name: string; year: number; date: string; user_team_id: number | null; settings: Settings; done: boolean;
   champion: number | null; upcoming: CalEvent[]; my_next_game: Game | null; ap: { team_id: number; points: number }[];
   playoff: PlayoffState | null; news: NewsItem[]; career: CareerView | null; past: SeasonSummary[]; inbox_unread?: number;
+  /** What needs you at this time of year (null without a team). */
+  agenda?: Agenda | null;
 }
 
-export type { RatedPlayer, SeasonSummary } from "@cfb/core";
+export type { RatedPlayer, SeasonSummary, Agenda, AgendaItem } from "@cfb/core";
+import type { Agenda } from "@cfb/core";
 import type { SeasonSummary } from "@cfb/core";
 import type { RatedPlayer } from "@cfb/core";
 export type DepthChart = Record<string, number[]>;
@@ -318,6 +330,7 @@ export const api = {
   statTeams: (id: string, q: Record<string, string> = {}) => req<StatsTeam[]>(`/api/leagues/${id}/stats/teams?` + new URLSearchParams(q)),
   statHistory: (id: string) => req<SeasonHistory[]>(`/api/leagues/${id}/stats/history`),
   teamHistory: (id: string, tid: number) => req<(StatsTeam & { year: number; final_rank: number | null; champion: boolean })[]>(`/api/leagues/${id}/stats/team-history?team=${tid}`),
+  home: (id: string) => req<HomeData | null>(`/api/leagues/${id}/home`),
   leaders: (id: string) => req<Record<string, StatRow[]>>(`/api/leagues/${id}/leaders`),
   state: (id: string) => req<LeagueState>(`/api/leagues/${id}/state`),
   teams: (id: string) => req<Team[]>(`/api/leagues/${id}/teams`),

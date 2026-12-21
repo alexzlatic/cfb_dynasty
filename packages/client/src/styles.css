@@ -435,6 +435,13 @@ b.needs { color: var(--down); }
 .needsyou h3 { margin: 0 0 4px; font-family: var(--display); text-transform: uppercase; color: var(--down); font-size: 18px; }
 .needsyou ul { margin: 0; padding-left: 18px; }
 .needsyou li { margin: 3px 0; }
+.agenda { border-color: var(--team, var(--down)); }
+.agenda .agenda-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 2px; }
+.agenda h3 { color: var(--team, var(--down)); }
+.agenda h4 { margin: 8px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #667); }
+.agenda .agenda-items td.due { width: 92px; color: var(--muted, #667); }
+.agenda .agenda-items tr.urgent td.due, .agenda .agenda-items tr.urgent a { font-weight: 700; color: var(--down); }
+.nav .pages .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff5a4f; margin-left: 5px; vertical-align: middle; }
 .chip.persona { background: #1f4e8c; border-color: #1f4e8c; color: #fff; font-weight: 700; }
 .chip.persona.flat { padding: 0 8px; font-size: 11px; }
 th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
@@ -660,3 +667,13 @@ table.pitchparts tr.total td { font-weight: 700; border-top: 2px solid var(--lin
 .niloffer input { width: 64px; }
 .nilword.agreed { color: var(--up); font-weight: 600; } .nilword.done, .nilword.pulled { color: var(--down); }
 @media (max-width: 700px) { .visits { grid-template-columns: 1fr; } .pitchodds { display: none; } }
+
+/* Home dashboard modules */
+.dash-tools { display: flex; gap: 12px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin: -4px 0 8px; }
+.dash-pick { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.dash-pick label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
+.dash-stats { display: flex; gap: 22px; flex-wrap: wrap; margin: 4px 0 8px; }
+.dash-stats > div { display: flex; flex-direction: column; }
+.dash-stats b { font-family: var(--display); font-size: 22px; }
+.dash-stats b.down { color: var(--down); }
+.dash-stats span { font-size: 12px; color: var(--muted, #667); }
