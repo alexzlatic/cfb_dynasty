@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { SCHOOL_MEDIA, Season, loadSeed, realign, runSim, type ConferenceDef, type RealignInputs } from "../src/index.ts";
+import { DEAL_GROWTH, GRACE, MAX_STEP, Season, answerOffer, formula, loadSeed, prestigeFor, realign, recordSeason, runSim, settle, startBrand, type ConferenceDef, type RealignInputs } from "../src/index.ts";
 
 const seed = loadSeed();
 const base = Season.create(seed, { seed: 3 });
 const id = (school: string) => base.teams.find((t) => t.school === school)!.id;
 const inputs = (over: Partial<RealignInputs> = {}): RealignInputs => ({
   year: 2026, conferences: base.state.conferences!, teams: base.teams, state: base.state.realign!, score: base.mediaScores(),
-  solo: (t) => SCHOOL_MEDIA[t.school] ?? 2_000_000, mode: "market", pcsa: false, seed: 3, form: new Map(), ...over,
+  mode: "market", pcsa: false, seed: 3, form: new Map(), ...over,
 });
 const confOf = (cs: ConferenceDef[], t: number) => cs.find((c) => c.members.includes(t))?.name;
 
@@ -19,20 +19,28 @@ describe("realignment", () => {
     expect(base.state.realign!.fit.b).toBeGreaterThan(1);
   });
 
-  it("market: an invitation is announced a year before the move", () => {
+  it("market: Notre Dame stays independent on its own deal, and deals grow a few percent a year", () => {
     let x = inputs();
-    const seen: string[] = [];
-    for (let y = 2026; y <= 2029; y++) {
+    for (let y = 2026; y <= 2030; y++) {
       const out = realign({ ...x, year: y });
-      seen.push(...out.news.map((n) => `${y} ${n[0]}`));
       x = { ...x, conferences: out.conferences, state: out.state };
     }
     const nd = id("Notre Dame");
-    const ann = x.state.history.find((m) => m.team_id === nd)!;
-    expect(ann).toMatchObject({ from: "FBS Independents", to: "Big Ten", reason: "invite" });
-    expect(ann.effective - ann.announced).toBe(2);
-    expect(confOf(x.conferences, nd)).toBe("Big Ten");
-    expect(seen.some((s) => s.includes("Notre Dame will join the Big Ten"))).toBe(true);
+    expect(confOf(x.conferences, nd)).toBe("FBS Independents");
+    expect(base.state.realign!.solo![nd].per_school).toBe(55_000_000);
+    expect(base.teamById.get(nd)!.power).toBe(true);
+    // The opening deals were scored on the real seasons, so the first renewal moves with the membership, not by double.
+    const r = x.state.deals["Big Ten"].per_school / (42_000_000 * Math.pow(1 + DEAL_GROWTH, 4));
+    expect(r).toBeGreaterThan(0.8);
+    expect(r).toBeLessThan(1.3);
+  });
+
+  it("opening media scores count the real seasons before the league", () => {
+    const sc = base.mediaScores();
+    // Ohio State's last three real seasons (and playoff trips) put it well above a .500 team with none.
+    const osu = base.teamById.get(id("Ohio State"))!;
+    expect(sc.get(osu.id)!).toBeGreaterThan(1.6 * osu.prestige / 100 + 0.5 + 0.3);
+    expect(base.state.brand!.playoff[2024]).toContain(id("Boise State"));
   });
 
   it("market: a Group of Six school that keeps winning gets a power invitation", () => {
@@ -47,17 +55,129 @@ describe("realignment", () => {
     const to = x.conferences.find((c) => c.members.includes(boise))!;
     expect(to.tier).toBe("power");
     expect(base.teamById.get(boise)!.power).toBe(false);
+    const m = x.state.history.find((h) => h.team_id === boise)!;
+    expect(m.effective - m.announced).toBe(2);
   });
 
-  it("a conference that drops below eight schools folds and its schools find homes", () => {
+  it("market: exit fees are charged in the leaving school's last season and shared by the schools it leaves", () => {
+    const score = new Map(base.mediaScores());
+    const boise = id("Boise State");
+    score.set(boise, 3.0);
+    let x = inputs({ score });
+    const charges: { team_id: number; year: number; amount: number; label: string }[] = [];
+    for (let y = 2026; y <= 2031 && !x.state.pending.some((p) => p.team_id === boise); y++) {
+      const out = realign({ ...x, year: y });
+      charges.push(...out.charges);
+      x = { ...x, conferences: out.conferences, state: out.state };
+    }
+    const m = x.state.pending.find((p) => p.team_id === boise)!;
+    expect(m.fee).toBeGreaterThan(0);
+    const paid = charges.filter((c) => c.team_id === boise);
+    expect(paid).toEqual([expect.objectContaining({ year: m.effective - 1, amount: m.fee })]);
+    const shared = charges.filter((c) => c.amount < 0 && c.label.startsWith("Boise State")).reduce((a, c) => a - c.amount, 0);
+    expect(Math.abs(shared - m.fee)).toBeLessThan(50_000);
+  });
+
+  it("your school's invitation waits for your answer", () => {
+    const score = new Map(base.mediaScores());
+    const boise = id("Boise State");
+    score.set(boise, 3.0);
+    let x = inputs({ score, user: boise });
+    for (let y = 2026; y <= 2031 && !x.state.offers?.length; y++) {
+      const out = realign({ ...x, year: y });
+      x = { ...x, conferences: out.conferences, state: out.state };
+    }
+    const o = x.state.offers![0];
+    expect(o).toMatchObject({ team_id: boise, reason: "invite" });
+    expect(x.state.pending.some((p) => p.team_id === boise)).toBe(false);
+    const yes = answerOffer(x.state, x.conferences, boise, true);
+    expect(yes.state.pending.find((p) => p.team_id === boise)).toMatchObject({ to: o.to, effective: o.effective });
+    expect(yes.charges.find((c) => c.team_id === boise)?.amount).toBe(o.fee);
+    // Unanswered, it lapses at the next winter.
+    const later = realign({ ...x, year: o.effective - 1 });
+    expect(later.state.offers!.some((p) => p.team_id === boise && p.effective === o.effective)).toBe(false);
+  });
+
+  it("going independent is possible but takes a brand far above its conference, and costs standing", () => {
+    const score = new Map(base.mediaScores());
+    const star = id("BYU");
+    let x = inputs();
+    for (let y = 2026; y <= 2032; y++) { const out = realign({ ...x, year: y }); expect(out.state.pending.some((p) => p.reason === "independent")).toBe(false); x = { ...x, conferences: out.conferences, state: out.state }; }
+    // Nobody in the Big Ten or SEC can outearn its conference alone; a dynasty near the ceiling of the sport in the Big 12 can, once its deal is up.
+    score.set(id("Ohio State"), 4.0);
+    score.set(star, 3.8);
+    // The Big Ten and SEC are full (24 without the Act), so no conference can invite it instead.
+    const full = structuredClone(base.state.conferences!);
+    for (const [n, from] of [["Big Ten", "Mountain West"], ["SEC", "Sun Belt"]]) {
+      const c = full.find((k) => k.name === n)!, g = full.find((k) => k.name === from)!;
+      while (c.members.length < 24) c.members.push(g.members.pop()!);
+    }
+    x = inputs({ score, conferences: full });
+    let hit = 0;
+    for (let y = 2026; y <= 2030 && !x.state.pending.some((p) => p.team_id === star); y++) {
+      const out = realign({ ...x, year: y });
+      hit += out.hits.filter((h) => h.team_id === star).reduce((a, h) => a + h.amount, 0);
+      x = { ...x, conferences: out.conferences, state: out.state };
+    }
+    expect(x.state.pending.find((p) => p.team_id === star)).toMatchObject({ reason: "independent", to: "FBS Independents" });
+    expect(hit).toBeLessThan(0);
+  });
+
+  it("a conference under eight gets two seasons to rebuild before it folds, and its schools stay in their tier", () => {
+    const pac = base.state.conferences!.find((c) => c.name === "Pac-12")!;
+    const st = structuredClone(base.state.realign!);
+    st.pending = [0, 1, 2].map((i) => ({ team_id: pac.members[i], from: "Pac-12", to: "Mountain West", announced: 2025, effective: 2027, fee: 0, reason: "invite" as const }));
+    // Fixed mode: nobody is invited, so the conference stays at five.
+    let x = inputs({ state: st, mode: "fixed" });
+    const out1 = realign({ ...x, year: 2026 });
+    expect(out1.folded).toEqual([]);
+    expect(out1.state.short!["Pac-12"]).toBe(2027);
+    x = { ...x, conferences: out1.conferences, state: out1.state };
+    let y = 2027, out = out1;
+    for (; y < 2027 + GRACE && !out.folded.length; y++) { out = realign({ ...x, year: y }); x = { ...x, conferences: out.conferences, state: out.state }; }
+    expect(out.folded).toEqual(["Pac-12"]);
+    for (const m of pac.members.slice(3)) expect(out.conferences.find((c) => c.members.includes(m))!.tier).toBe("group");
+    // Six or seven schools is short, not dire: that conference keeps playing.
+    const st2 = structuredClone(base.state.realign!);
+    st2.pending = [{ team_id: pac.members[0], from: "Pac-12", to: "Mountain West", announced: 2025, effective: 2027, fee: 0, reason: "invite" }];
+    let z = inputs({ state: st2, mode: "fixed" });
+    for (let yy = 2026; yy <= 2030; yy++) { const o = realign({ ...z, year: yy }); expect(o.folded).toEqual([]); z = { ...z, conferences: o.conferences, state: o.state }; }
+  });
+
+  it("a conference down to three schools folds at once and its schools find homes", () => {
     const st = structuredClone(base.state.realign!);
     const pac = base.state.conferences!.find((c) => c.name === "Pac-12")!;
-    st.pending = [{ team_id: pac.members[0], from: "Pac-12", to: "Mountain West", announced: 2025, effective: 2027, fee: 0, reason: "invite" }];
+    st.pending = pac.members.slice(0, 5).map((t) => ({ team_id: t, from: "Pac-12", to: "Mountain West", announced: 2025, effective: 2027, fee: 0, reason: "invite" as const }));
     const out = realign(inputs({ state: st }));
     expect(out.folded).toEqual(["Pac-12"]);
     expect(out.conferences.some((c) => c.name === "Pac-12")).toBe(false);
     for (const m of pac.members) expect(confOf(out.conferences, m)).toBeDefined();
     expect(out.news.some((n) => n[0] === "The Pac-12 folds")).toBe(true);
+  });
+
+  it("new conferences: a huge conference can split, and the best Group of Six schools of a region can break away", () => {
+    // A 20-school Big Ten at the end of its deal, with a wide spread of brands.
+    const confs = structuredClone(base.state.conferences!);
+    const b1g = confs.find((c) => c.name === "Big Ten")!, b12 = confs.find((c) => c.name === "Big 12")!;
+    for (const t of b12.members.slice(0, 2)) { b12.members = b12.members.filter((m) => m !== t); b1g.members.push(t); }
+    let split = false;
+    for (let sd = 1; sd <= 40 && !split; sd++) {
+      const out = realign(inputs({ conferences: confs, seed: sd, year: 2028 }));
+      split = !!out.state.forming?.some((f) => f.reason === "split");
+      if (split) expect(out.state.pending.filter((p) => p.reason === "split").length).toBeGreaterThanOrEqual(10);
+    }
+    expect(split).toBe(true);
+    // Western Group of Six schools on a hot streak.
+    const score = new Map(base.mediaScores());
+    for (const c of confs.filter((k) => k.name === "Mountain West" || k.name === "Pac-12")) for (const m of c.members) score.set(m, (score.get(m) ?? 1) + 0.6);
+    let found = null as null | { name: string; members: number };
+    for (let sd = 1; sd <= 40 && !found; sd++) {
+      const out = realign(inputs({ score, seed: sd }));
+      const f = out.state.forming?.find((k) => k.reason === "breakaway");
+      if (f) found = { name: f.name, members: out.state.pending.filter((p) => p.to === f.name).length };
+    }
+    expect(found).not.toBeNull();
+    expect(found!.members).toBeGreaterThanOrEqual(8);
   });
 
   it("promotion and relegation: the worst power school swaps with the best Group of Six school", () => {
@@ -106,5 +226,34 @@ describe("realignment", () => {
       expect(conf.length).toBeGreaterThanOrEqual(7);
     }
     expect(next.state.news.some((n) => n.kind === "conference" && /is promoted/.test(n.headline))).toBe(true);
+    // Each headline once.
+    const heads = next.state.news.filter((n) => n.kind === "conference" || n.kind === "coaching").map((n) => n.headline + n.body);
+    expect(new Set(heads).size).toBe(heads.length);
+    // Prestige moved with the season.
+    expect(Object.keys(next.state.prestige ?? {}).length).toBeGreaterThan(100);
   }, 240_000);
+});
+
+describe("brand", () => {
+  it("starts on the seed's prestige and moves with winning and recruiting", () => {
+    const st = startBrand(seed.history, seed.teams, 2026);
+    const same = prestigeFor(st, seed.teams, 2026);
+    const t = seed.teams.find((x) => x.school === "Kansas")!;
+    expect(same[t.id]).toBeCloseTo(t.prestige, 5);
+    // Five 12-1 seasons and top classes for Kansas; everyone else as they were.
+    let b = st, prev = t.prestige;
+    for (let y = 2026; y <= 2030; y++) {
+      const recs = Object.fromEntries(Object.entries(b.records[y - 1] ?? b.records[2025]).map(([k, v]) => [k, v as [number, number]]));
+      recs[t.id] = [12, 1];
+      const cls = { ...(b.classes[y] ?? b.classes[2026]) };
+      cls[t.id] = Math.max(...Object.values(cls)) + 1;
+      b = settle(recordSeason(b, y, recs, [], y + 1, cls), seed.teams, y + 1);
+      // A brand is sticky: no winter moves it more than MAX_STEP points.
+      expect(prestigeFor(b, seed.teams, y + 1)[t.id] - (y === 2026 ? t.prestige : prev)).toBeLessThanOrEqual(MAX_STEP + 0.05);
+      prev = prestigeFor(b, seed.teams, y + 1)[t.id];
+    }
+    const up = prestigeFor(b, seed.teams, 2031)[t.id];
+    expect(up).toBeGreaterThan(t.prestige + 15);
+    expect(formula(b, seed.teams, 2031)[t.id]).toBeGreaterThan(90);
+  });
 });

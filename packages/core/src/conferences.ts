@@ -119,7 +119,8 @@ export function validateSetup(setup: ConferenceSetup, teams: Team[], opts: { pcs
 }
 
 /** Teams as the league's conferences place them: conference, division, power standing and, with deals, the TV money each gets (FCS teams unchanged). */
-export function placeTeams(teams: Team[], confs: ConferenceDef[], media?: Record<string, { per_school: number }>): Team[] {
+export function placeTeams(teams: Team[], confs: ConferenceDef[], media?: Record<string, { per_school: number }>,
+  more?: { solo?: Record<string, { per_school: number }>; prestige?: Record<string, number>; power_at?: number }): Team[] {
   const at = new Map<number, { c: ConferenceDef; div: string | null }>();
   for (const c of confs) {
     for (const id of c.members) {
@@ -129,10 +130,13 @@ export function placeTeams(teams: Team[], confs: ConferenceDef[], media?: Record
   }
   return teams.map((t) => {
     const p = at.get(t.id);
-    if (!p) return t;
-    const power = p.c.tier === "power" || (p.c.tier === "independent" && t.school === "Notre Dame");
-    const pay = media?.[p.c.name]?.per_school;
-    return { ...t, conference: p.c.name, division: p.div, power, ...(pay != null ? { media: pay } : {}) };
+    const prestige = more?.prestige?.[t.id];
+    if (!p) return prestige != null ? { ...t, prestige } : t;
+    // An independent plays as a power program when its own deal pays like a power conference (Notre Dame's does).
+    const own = p.c.tier === "independent" ? more?.solo?.[t.id]?.per_school : undefined;
+    const power = p.c.tier === "power" || (p.c.tier === "independent" && (own != null ? own >= (more?.power_at ?? 15_000_000) : t.school === "Notre Dame"));
+    const pay = own ?? media?.[p.c.name]?.per_school;
+    return { ...t, conference: p.c.name, division: p.div, power, ...(pay != null ? { media: pay } : {}), ...(prestige != null ? { prestige } : {}) };
   });
 }
 

@@ -44,7 +44,8 @@ export const CONF_MEDIA: Record<string, number> = {
   "Big Ten": 42_000_000, SEC: 38_000_000, ACC: 31_000_000, "Big 12": 28_000_000, "Pac-12": 5_500_000, "American Athletic": 5_000_000,
   "Mountain West": 3_500_000, "Sun Belt": 2_500_000, "Mid-American": 1_500_000, "Conference USA": 1_200_000, "FBS Independents": 2_000_000,
 };
-export const SCHOOL_MEDIA: Record<string, number> = { "Notre Dame": 25_000_000, Army: 4_000_000, Navy: 4_000_000 };
+/** Schools' own TV deals: Notre Dame's NBC deal (reported at $50-60M a year from 2025, terms undisclosed), and Army's and Navy's (kept while they play in the American). */
+export const SCHOOL_MEDIA: Record<string, number> = { "Notre Dame": 55_000_000, Army: 4_000_000, Navy: 4_000_000 };
 
 /** A school's media money: its own TV deal (Notre Dame, the academies) or its conference's per-member payout. */
 export function conferenceMedia(conference: string, school?: string): number {
@@ -58,7 +59,7 @@ const r10k = (x: number) => Math.round(x / 10_000) * 10_000;
  * earn their own deals; Army and Navy's real numbers hold while they're in the American.
  */
 function mediaFor(t: Pick<Team, "school" | "conference" | "media"> & { power?: boolean }): number {
-  if (t.conference === "FBS Independents") return SCHOOL_MEDIA[t.school] ?? 2_000_000;
+  if (t.conference === "FBS Independents") return t.media ?? SCHOOL_MEDIA[t.school] ?? 2_000_000;
   if (t.conference === "American Athletic" && SCHOOL_MEDIA[t.school]) return SCHOOL_MEDIA[t.school];
   return t.media ?? CONF_MEDIA[t.conference] ?? (isPower(t) ? 25_000_000 : 2_000_000);
 }
@@ -79,7 +80,8 @@ export function budgetFor(t: Pick<Team, "school" | "conference" | "level" | "pre
     facilities: big ? 7_000_000 + 14_000_000 * p : 1_500_000 + 3_000_000 * p,
   };
   const real = fin?.lines ?? null;
-  const fixed = Object.fromEntries(Object.entries(est).map(([k, v]) => [k, r10k(real?.[k] ?? v)])) as Budget["fixed"];
+  // A real media line is last year's; the league's TV deals (realign.ts) set it from then on.
+  const fixed = Object.fromEntries(Object.entries(est).map(([k, v]) => [k, r10k(k === "media" && t.media != null ? v : real?.[k] ?? v)])) as Budget["fixed"];
   const capacity = t.venue?.capacity ?? 30_000;
   return {
     fixed, capacity: capacity,

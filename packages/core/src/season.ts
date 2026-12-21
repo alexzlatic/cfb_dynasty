@@ -30,8 +30,9 @@ import {
   newCoach, startCoaching, toMember, willing, type CoachRec, type CoachingState, type Job, type MarketCtx, type Role, type TeamYear,
 } from "./carousel.ts";
 import { INDEPENDENT, conferenceSchedule, isPower, placeTeams, realConferences, tieInsFor, validateSetup, type ConferenceDef, type ConferenceSetup, type TieIns } from "./conferences.ts";
-import { capFor, mediaScore, realign, startDeals, type Move, type RealignState } from "./realign.ts";
-import { CONF_MEDIA, SCHOOL_MEDIA } from "./finance.ts";
+import { answerOffer, capFor, cfpShare, DEAL_GROWTH, fitPay, mediaScore, POWER_AT, realign, soloPay, startDeals, type Move, type RealignState } from "./realign.ts";
+import { INDEPENDENT_HIT, prestigeFor, recordSeason, settle, startBrand, type BrandState } from "./brand.ts";
+import { CONF_MEDIA, SCHOOL_MEDIA, conferenceMedia } from "./finance.ts";
 import { BASE_FILM, USUAL_FILM_HOURS, filmEff, insights, knowledge, tendencies, type Insight } from "./scouting.ts";
 import { KNOWN_FRONTS, drawSchemes, fitSD, inferFronts, inferOffense, schemeRating, type TeamSchemes } from "./schemes.ts";
 import { PICKS, declareChance, draftGrade, draftPrestige, runDraft, type DraftEntrant, type DraftPick } from "./draft.ts";
@@ -186,6 +187,9 @@ export interface SeasonState {
   tie_ins?: TieIns;
   /** Conference TV deals, announced moves and every move so far (realign.ts). */
   realign?: RealignState;
+  /** The seasons and classes behind every school's prestige, and its prestige now when it has moved from the seed's (brand.ts). */
+  brand?: BrandState;
+  prestige?: Record<string, number>;
   /** Players you've talked to this season (you know their real reasons), by the date of the talk. */
   talked?: Record<number, ISODate>;
   /** Your players' portal watch (their chance to enter in January), updated every Monday. */
@@ -319,7 +323,7 @@ export class Season {
     // Teams in id order, the order a league file returns them in, so polls draw the same noise after a reopen.
     state.conferences ??= realConferences(seed.teams, state.games.filter((g) => g.kind === "regular"));
     state.tie_ins ??= tieInsFor(state.conferences);
-    this.teams = placeTeams(seed.teams, state.conferences, state.realign?.deals).sort((a, b) => a.id - b.id);
+    this.teams = this.place(state.conferences);
     this.teamById = new Map(this.teams.map((t) => [t.id, t]));
     this.ratings = new Map(Object.entries(seed.ratings).map(([k, v]) => [Number(k), v.ratings]));
     for (const t of Object.values(seed.players ?? {})) for (const p of t.players) this.playerById.set(p.id, p);
@@ -432,7 +436,7 @@ export class Season {
       user_team_id: opts.user_team_id ?? null, games, events: seasonEvents(seed.season, seed.start_date, seed.schedule, settings.playoff),
       polls: [], news: [], inbox: [], power, preseason_power: { ...power }, poll_memory: {}, conf_champs: {}, playoff: null, champion: null,
       next_game_id: 9_000_001, writers: generateWriters(placeTeams(seed.teams, confs), seed.rosters, opts.seed >>> 0), stars: {},
-      conferences: confs, tie_ins: tieInsFor(confs, setup?.tie_ins),
+      conferences: confs, tie_ins: tieInsFor(confs, setup?.tie_ins), brand: startBrand(seed.history, seed.teams, seed.season),
     };
     const season = new Season(state, seed);
     season.startRealign();
@@ -496,6 +500,8 @@ export class Season {
     const opening = s.events.find((e) => e.type === "dynasty_start")?.date ?? this.seed.start_date;
     // Conferences for next season (moves, folds, new deals), and conference schedules for any that changed.
     const rl = this.realignNext();
+    // This season's records and classes move every school's prestige for next season (and going independent costs some).
+    const brandNext = this.nextBrand(incoming, rl.hits);
     const base = nextSchedule(s.games, this.teams, opening, s.next_game_id);
     const { start } = base;
     const schedule = rl.changed ? conferenceSchedule(base.schedule, this.teams, placeTeams(this.seed.teams, rl.conferences), rl.conferences, s.seed, ny, s.next_game_id + base.schedule.length) : base.schedule;
@@ -542,18 +548,18 @@ export class Season {
       arrived: Object.fromEntries([...Object.entries(s.arrived ?? {}).filter(([pid]) => kept.has(Number(pid))),
         ...[...transfers.keys()].map((pid) => [String(pid), ny] as const), ...Object.values(incoming).flat().map((p) => [String(p.id), ny] as const)]),
       promises: Object.fromEntries(Object.entries(s.promises ?? {}).filter(([, x]) => x.year === ny)),
-      renewal_rule: s.renewal_rule, conferences: rl.conferences, tie_ins: rl.tie_ins, realign: rl.state,
-      fortunes, fin_history: history, charges: (s.charges ?? []).filter((c) => c.year >= ny),
+      renewal_rule: s.renewal_rule, conferences: rl.conferences, tie_ins: rl.tie_ins, realign: rl.state, brand: brandNext.brand, prestige: brandNext.prestige,
+      fortunes, fin_history: history, charges: [...(s.charges ?? []).filter((c) => c.year >= ny), ...rl.charges],
       facility_payments: (s.facility_payments ?? []).filter((x) => x.year >= ny), facility_drag: (s.facility_drag ?? []).filter((x) => x.year >= ny), facility_asks: s.facility_asks,
       coaching: s.coaching ? this.nextCoaching(s.coaching) : undefined,
     };
     if (rst) state.recruiting = this.nextRecruiting(rst, ny, incoming);
     const next = new Season(state, seed);
-    for (const [h, b, ids] of rl.news) next.state.news.push(next.news(s.date, "conference", h, b, ids));
+    for (const [h, b, ids] of rl.news) next.news(s.date, "conference", h, b, ids);
     next.startHidden(coaches);
     next.state.schemes = this.nextSchemes(next);
     for (const t of next.teams) {
-      if (!s.coaching && t.level === "fbs" && next.state.hidden_ctx?.[t.id]?.new_coach) next.state.news.push(next.news(s.date, "coaching", `${t.school} has a new head coach`, "A new staff and a new system: how the roster fits it won't be known until camp.", [t.id]));
+      if (!s.coaching && t.level === "fbs" && next.state.hidden_ctx?.[t.id]?.new_coach) next.news(s.date, "coaching", `${t.school} has a new head coach`, "A new staff and a new system: how the roster fits it won't be known until camp.", [t.id]);
     }
     next.startMoney();
     next.startCollectives();
@@ -788,15 +794,20 @@ export class Season {
   // ---- conferences over seasons ------------------------------------------------------------------
   /** Each FBS school's media score now: brand, crowds, the last three seasons' winning and playoff trips (realign.ts). */
   mediaScores(): Map<number, number> {
-    const s = this.state, past = (s.past ?? []).slice(-2);
-    const recs = records(s.games.filter((g) => g.status === "final"), this.teams);
+    const s = this.state, b = s.brand;
+    const final = s.games.filter((g) => g.status === "final"), played = final.some((g) => g.kind === "regular");
+    const recs = records(final, this.teams);
+    // The seasons before this one: the brand history (real seasons before the league, then the league's), else the record book.
+    const prior: { records: Record<string, [number, number]>; playoff: number[] }[] = b
+      ? Object.keys(b.records).map(Number).filter((y) => y < s.year).sort((x, y) => y - x).slice(0, played ? 2 : 3).map((y) => ({ records: b.records[y], playoff: b.playoff[y] ?? [] }))
+      : (s.past ?? []).slice(-2).map((p) => ({ records: p.records, playoff: p.playoff ?? [] }));
     const out = new Map<number, number>();
     for (const t of this.teams) {
       if (t.level !== "fbs") continue;
       let w = recs.get(t.id)?.w ?? 0, l = recs.get(t.id)?.l ?? 0, berths = s.playoff?.field.some((f) => f.team_id === t.id) ? 1 : 0;
-      for (const p of past) { const r = p.records[t.id]; if (r) { w += r[0]; l += r[1]; } if (p.playoff?.includes(t.id)) berths++; }
-      const fin = this.seed.finances?.[t.id];
-      const fans = fin?.attendance ?? Math.round((t.venue?.capacity ?? 25_000) * 0.7);
+      for (const p of prior) { const r = p.records[t.id]; if (r) { w += r[0]; l += r[1]; } if (p.playoff.includes(t.id)) berths++; }
+      // The usual home crowd as this season's budget has it (it follows the school's results), else last season's real one.
+      const fans = s.budgets?.[t.id]?.attendance ?? this.seed.finances?.[t.id]?.attendance ?? Math.round((t.venue?.capacity ?? 25_000) * 0.7);
       out.set(t.id, mediaScore(t, { fans, win: w + l ? w / (w + l) : 0.5, berths }));
     }
     return out;
@@ -805,20 +816,63 @@ export class Season {
   /** TV deals for the league's conferences at the start (real payouts for real conferences). */
   startRealign(): void {
     const s = this.state;
-    s.realign = startDeals(s.conferences!, this.mediaScores(), CONF_MEDIA, s.year, s.seed);
+    s.realign = startDeals(s.conferences!, this.mediaScores(), CONF_MEDIA, s.year, s.seed, this.teams, SCHOOL_MEDIA);
     this.placeAgain();
+  }
+
+  /**
+   * Next season's brand: this season's records, playoff field and signing classes into the history, any
+   * hits to a school's standing, and every school's prestige from them (brand.ts).
+   */
+  private nextBrand(incoming: Record<number, RatedPlayer[]>, hits: { team_id: number; amount: number; why: string }[]): { brand: BrandState; prestige: Record<string, number> } {
+    const s = this.state, ny = s.year + 1;
+    const st = s.brand ?? startBrand(this.seed.history, this.seed.teams, s.year);
+    const recs = records(s.games.filter((g) => g.status === "final"), this.teams), rec: Record<string, [number, number]> = {}, cls: Record<string, number> = {};
+    for (const t of this.teams) {
+      if (t.level !== "fbs") continue;
+      const r = recs.get(t.id);
+      if (r) rec[t.id] = [r.w, r.l];
+      if (incoming[t.id]?.length) cls[t.id] = classPoints(incoming[t.id].map((p) => p.composite ?? 0.75));
+    }
+    const brand = settle(recordSeason(st, s.year, rec, s.playoff?.field.map((f) => f.team_id) ?? [], ny, cls), this.seed.teams, ny);
+    brand.hits = [...brand.hits, ...hits.map((h) => ({ ...h, year: s.year }))];
+    return { brand, prestige: prestigeFor(brand, this.seed.teams, ny) };
+  }
+
+  /** Your answer to a move offered to your school (an invitation, or the AD's case for going independent). */
+  answerInvite(accept: boolean): void {
+    const s = this.state, me = s.user_team_id;
+    if (me == null || !s.realign) throw new Error("no user team");
+    const o = (s.realign.offers ?? []).find((x) => x.team_id === me);
+    if (!o) throw new Error("no offer waiting");
+    const out = answerOffer(s.realign, s.conferences!, me, accept);
+    s.realign = out.state;
+    (s.charges ??= []).push(...out.charges);
+    const school = this.team(me).school;
+    if (accept && o.reason === "independent") (s.brand ??= startBrand(this.seed.history, this.seed.teams, s.year)).hits.push({ team_id: me, year: s.year, amount: -INDEPENDENT_HIT, why: "independent" });
+    this.news(s.date, "conference", accept ? (o.reason === "independent" ? `${school} will go independent in ${o.effective}` : `${school} will join the ${o.to} in ${o.effective}`)
+      : (o.reason === "independent" ? `${school} stays in the ${o.from}` : `${school} turns down the ${o.to}`),
+      accept ? `${school} plays its last ${o.from} season in ${o.effective - 1}${o.fee ? ` and owes ${money(o.fee)} to leave` : ""}.` : `${school} stays in the ${o.from}.`, [me]);
+  }
+
+  /** The league's teams in its conferences: TV money from each conference's deal (or a school's own), prestige as it stands now, in id order. */
+  private place(confs: ConferenceDef[]): Team[] {
+    const s = this.state, rl = s.realign;
+    return placeTeams(this.seed.teams, confs, rl?.deals, { solo: rl?.solo, prestige: s.prestige, power_at: POWER_AT * Math.pow(1 + DEAL_GROWTH, Math.max(0, s.year - 2026)) })
+      .sort((a, b) => a.id - b.id);
   }
 
   /** Re-place every team after the conferences or their deals change. */
   private placeAgain(): void {
-    this.teams = placeTeams(this.seed.teams, this.state.conferences!, this.state.realign?.deals).sort((a, b) => a.id - b.id);
+    this.teams = this.place(this.state.conferences!);
     this.teamById = new Map(this.teams.map((t) => [t.id, t]));
   }
 
   /** Next season's conferences: the realignment step for the league's mode (realign.ts). */
-  private realignNext(): { conferences: ConferenceDef[]; tie_ins: TieIns; state: RealignState; changed: boolean; news: [string, string, number[]][] } {
+  private realignNext(): { conferences: ConferenceDef[]; tie_ins: TieIns; state: RealignState; changed: boolean; news: [string, string, number[]][];
+    charges: Charge[]; hits: { team_id: number; amount: number; why: string }[] } {
     const s = this.state;
-    const st = s.realign ?? startDeals(s.conferences!, this.mediaScores(), CONF_MEDIA, s.year, s.seed);
+    const st = s.realign ?? startDeals(s.conferences!, this.mediaScores(), CONF_MEDIA, s.year, s.seed, this.teams, SCHOOL_MEDIA);
     const form = new Map<number, number>();
     const recs = records(s.games.filter((g) => g.status === "final" && g.kind === "regular"), this.teams);
     const last = s.past?.[s.past.length - 1];
@@ -829,10 +883,14 @@ export class Season {
     }
     const out = realign({
       year: s.year, conferences: s.conferences!, teams: this.teams, state: st, score: this.mediaScores(),
-      solo: (t) => SCHOOL_MEDIA[t.school] ?? 2_000_000, mode: s.settings.realignment ?? "market", pcsa: this.lawOn(), seed: s.seed, form,
+      mode: s.settings.realignment ?? "market", pcsa: this.lawOn(), seed: s.seed, form, user: s.user_team_id,
     });
     const key = (cs: ConferenceDef[]) => JSON.stringify(cs.map((c) => [c.name, [...c.members].sort((a, b) => a - b), c.conf_games]).sort());
-    return { conferences: out.conferences, tie_ins: tieInsFor(out.conferences, s.tie_ins), state: out.state, news: out.news, changed: key(out.conferences) !== key(s.conferences!) };
+    // A new conference takes over the bowl tie-ins of the conference most of its schools came from.
+    const given = structuredClone(s.tie_ins ?? tieInsFor(s.conferences!));
+    for (const [nm, parent] of out.inherit) for (const sides of Object.values(given)) for (const side of sides) if (side.includes(parent) && !side.includes(nm)) side.push(nm);
+    return { conferences: out.conferences, tie_ins: tieInsFor(out.conferences, given), state: out.state, news: out.news, changed: key(out.conferences) !== key(s.conferences!),
+      charges: out.charges, hits: out.hits };
   }
 
   /** Whether the league's conferences can be rewritten now: commissioner mode, before the season's first game. */
@@ -878,9 +936,16 @@ export class Season {
     for (const c of setup.conferences) {
       if (c.tier === "independent") continue;
       const avgScore = c.members.reduce((a, m) => a + (scores.get(m) ?? 0), 0) / Math.max(1, c.members.length);
-      deals[c.name] = rl.deals[c.name] ?? { per_school: Math.round(Math.exp(rl.fit.a + rl.fit.b * avgScore)), expires: s.year + 6, signed_score: avgScore };
+      deals[c.name] = rl.deals[c.name] ?? { per_school: fitPay(rl, avgScore, s.year), expires: s.year + 6, signed_score: avgScore };
     }
     rl.deals = deals;
+    // Independents keep their own deals; a school made independent signs one at what it's worth alone.
+    const solo: NonNullable<RealignState["solo"]> = {};
+    for (const id of setup.conferences.filter((c) => c.tier === "independent").flatMap((c) => c.members)) {
+      solo[id] = rl.solo?.[id] ?? { per_school: soloPay(rl, scores.get(id) ?? 0, s.year), expires: s.year + 6, signed_score: scores.get(id) ?? 0 };
+    }
+    rl.solo = solo;
+    rl.offers = (rl.offers ?? []).filter((m) => setup.conferences.some((c) => c.name === m.to) && setup.conferences.find((c) => c.members.includes(m.team_id))?.name === m.from);
     rl.pending = rl.pending.filter((m) => setup.conferences.some((c) => c.name === m.to) && setup.conferences.find((c) => c.members.includes(m.team_id))?.name === m.from);
     s.realign = rl;
     s.conferences = structuredClone(setup.conferences);
@@ -1308,8 +1373,26 @@ export class Season {
   /** What a school's boosters put into its football roster this year, before any of it goes to the retention fund: a normal year's, moved by its fortune. */
   private boosters(t: Team): number {
     const rb = this.rosterBudget(t);
-    const base = collectiveBase(t, rb ? { budget: rb, pool: footballPool(t, this.state.year, this.seed.finances?.[t.id]?.roster_budget) } : null);
+    const base = collectiveBase(t, rb ? { budget: rb, pool: this.poolBase(t, this.state.year) } : null);
     return Math.round(base * this.fortune(t.id).donors / 10_000) * 10_000;
+  }
+
+  /** A team as the seed has it (its prestige and conference when the league began). */
+  private seedTeam(id: number): Team | undefined {
+    return (this.seedById ??= new Map(this.seed.teams.map((t) => [t.id, t]))).get(id);
+  }
+  private seedById?: Map<number, Team>;
+
+  /**
+   * Football's revenue-share budget before the AD's backing: the full cap at power programs; elsewhere what
+   * the school can afford, plus half of any TV raise since the league began (a school that lands a richer
+   * deal spends some of it on its roster), never past the cap.
+   */
+  private poolBase(t: Team, year: number): number {
+    const base = footballPool(t, year, this.seed.finances?.[t.id]?.roster_budget);
+    if (isPower(t) || t.media == null) return base;
+    const st = this.seedTeam(t.id), was = st ? conferenceMedia(st.conference, st.school) : t.media;
+    return Math.round(Math.min(revenueCap(year) * FOOTBALL_SHARE, base + 0.5 * Math.max(0, t.media - was)) / 10_000) * 10_000;
   }
 
   /** A program's fortune: how its past seasons have moved its crowds, its donors and its AD's backing (1 = as expected). */
@@ -1319,7 +1402,7 @@ export class Season {
 
   /** Football's revenue-share budget in `year` with the AD's backing: more after football beats its budget, never past the cap. */
   private adPool(t: Team, year: number, ad = this.fortune(t.id).ad): number {
-    const base = footballPool(t, year, this.seed.finances?.[t.id]?.roster_budget);
+    const base = this.poolBase(t, year);
     return Math.round(Math.min(revenueCap(year) * FOOTBALL_SHARE, base * ad) / 10_000) * 10_000;
   }
 
@@ -1711,7 +1794,12 @@ export class Season {
       if (b) {
         // Past seasons move the usual crowd and booster giving (licensing and sponsors follow halfway).
         const k = this.fortune(t.id);
-        b.attendance = Math.round(Math.min(b.capacity, b.attendance * k.fans));
+        // Crowds follow results (the fans fortune) and the school's standing: about 1% more fans a point of prestige gained since the league began.
+        const seedPrestige = this.seedTeam(t.id)?.prestige ?? t.prestige;
+        b.attendance = Math.round(Math.min(b.capacity, b.attendance * k.fans * Math.max(0.6, 1 + 0.01 * (t.prestige - seedPrestige))));
+        // The playoff contract's yearly share comes with the conference's TV money.
+        const conf = s.conferences?.find((c) => c.name === t.conference) ?? null;
+        if (t.media != null) b.fixed.media = Math.round((b.fixed.media + cfpShare(conf, t.media, s.year)) / 10_000) * 10_000;
         b.fixed.donors = Math.round(b.fixed.donors * k.donors / 10_000) * 10_000;
         b.fixed.other = Math.round(b.fixed.other * (1 + 0.5 * (k.donors - 1)) / 10_000) * 10_000;
         s.budgets[t.id] = b;

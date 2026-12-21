@@ -5,6 +5,9 @@ export type ConfMove = { team_id: number; from: string; to: string; announced: n
 export type ConferencesView = {
   conferences: ConferenceDef[]; tie_ins: TieIns; champs: Record<string, number>; year: number; mode: Settings["realignment"]; commissioner: boolean; can_edit: boolean;
   deals: Record<string, { per_school: number; expires: number }>; pending: ConfMove[]; history: ConfMove[]; pcsa: boolean;
+  /** Independents' own TV deals by team id; a move waiting on your answer; conferences forming; conferences short of eight (the season they first played short). */
+  solo: Record<string, { per_school: number; expires: number }>; offer: (ConfMove & { pay_now: number; pay_then: number }) | null;
+  forming: { name: string; tier: string; effective: number; deal: { per_school: number }; reason: string }[]; short: Record<string, number>;
 };
 export type CareerView = Career & { security: number; label: string };
 

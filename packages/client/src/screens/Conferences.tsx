@@ -133,7 +133,8 @@ export function ConferenceEditor({ teams, value, onChange, bowls, cap }: {
 }
 
 const NY6 = new Set(["Rose Bowl", "Sugar Bowl", "Orange Bowl", "Cotton Bowl", "Fiesta Bowl", "Peach Bowl"]);
-const REASON: Record<string, string> = { invite: "invited", collapse: "conference folded", promotion: "promoted", relegation: "relegated", commissioner: "commissioner" };
+const REASON: Record<string, string> = { invite: "invited", collapse: "conference folded", promotion: "promoted", relegation: "relegated", commissioner: "commissioner",
+  independent: "went independent", split: "conference split", breakaway: "new conference" };
 
 /** League > Conferences: who is in each conference, its rules, TV deal, champion and bowls, the moves announced, and (commissioner mode) the editor. */
 export function Conferences() {
@@ -149,6 +150,10 @@ export function Conferences() {
     try { await api.act(id, "set_conferences", edit); setEdit(null); setErr(null); setV(v + 1); } catch (e) { setErr((e as Error).message); }
   };
   const moves = [...data.pending, ...data.history.slice(-30).reverse()];
+  const offer = data.offer;
+  const answer = async (accept: boolean) => {
+    try { await api.act(id, "answer_invite", { accept }); setErr(null); setV(v + 1); } catch (e) { setErr((e as Error).message); }
+  };
   return (
     <div>
       <p className="small muted">Realignment: {data.mode === "market" ? "market (TV deals, invitations and folds)" : data.mode === "promotion" ? "promotion and relegation" : "fixed"}
@@ -159,6 +164,19 @@ export function Conferences() {
         <ConferenceEditor teams={[...byId.values()]} value={edit} onChange={setEdit} bowls={Object.keys(data.tie_ins).map((name) => ({ name, ny6: NY6.has(name) }))} cap={data.pcsa ? 22 : 24} />
       </>}
       {!edit && <>
+        {offer && <section className="panel offer">
+          <h3>{offer.reason === "independent" ? "Going independent" : `The ${offer.to} invites ${team(offer.team_id)?.school ?? "your school"}`}</h3>
+          <p>{offer.reason === "independent"
+            ? `Your athletic director thinks ${team(offer.team_id)?.school} could sign its own TV deal at about ${money(offer.pay_then)} a year, against the ${offer.from}'s ${money(offer.pay_now)}. You would give up the conference's path to the playoff and its title game, and the school's standing would take a hit with the public.`
+            : `The ${offer.to} pays ${money(offer.pay_then)} a school a year, against ${money(offer.pay_now)} in the ${offer.from}.`}
+            {offer.fee ? ` Leaving costs ${money(offer.fee)}, paid in your last ${offer.from} season.` : ""} The move would start with the {offer.effective} season. Answer before this season ends.</p>
+          <p><button className="primary" onClick={() => answer(true)}>{offer.reason === "independent" ? "Go independent" : `Join the ${offer.to}`}</button>{" "}
+            <button onClick={() => answer(false)}>{`Stay in the ${offer.from}`}</button> {err && <span className="warn">{err}</span>}</p>
+        </section>}
+        {data.forming.length > 0 && <section className="panel">
+          <h3>New conferences</h3>
+          <ul>{data.forming.map((f) => <li key={f.name}><b>{f.name}</b> starts play in {f.effective}{f.reason === "split" ? " (a split)" : " (a breakaway)"}, at {money(f.deal.per_school)} a school a year.</li>)}</ul>
+        </section>}
         {moves.length > 0 && <section className="panel">
           <h3>Realignment</h3>
           <table className="grid tight"><thead><tr><th>School</th><th>From</th><th>To</th><th className="num">Season</th><th>Why</th><th className="num">Exit fee</th></tr></thead>
@@ -180,6 +198,8 @@ export function Conferences() {
                   {c.conf_games} conference games{c.title_game ? ", title game" : ", no title game"}{c.divisions ? ` (${Object.keys(c.divisions).join(" and ")} divisions)` : ""}
                   {c.cfp_bids ? `, ${c.cfp_bids} guaranteed playoff spot${c.cfp_bids > 1 ? "s" : ""}` : ""}</p>}
                 {deal && <p className="small">TV deal: {money(deal.per_school)} a school a year, through {deal.expires}</p>}
+                {data.short[c.name] != null && <p className="small warn">Short of eight schools: it folds after {data.short[c.name] + 1} unless it rebuilds.</p>}
+                {c.tier === "independent" && Object.keys(data.solo).length > 0 && <p className="small">Own TV deals: {c.members.filter((m) => data.solo[m]).map((m) => `${team(m)?.school} ${money(data.solo[m].per_school)}`).join(", ")}</p>}
                 {champ != null && <p className="small">Champion: <TeamName team={team(champ)} league={id} /></p>}
                 <ul className="confteams">{c.members.map((m) => team(m)).filter((t): t is Team => !!t).sort((a, b) => a.school.localeCompare(b.school)).map((t) => (
                   <li key={t.id}><Logo team={t} size={16} /> <TeamName team={t} rank={rank(t.id)} league={id} /></li>

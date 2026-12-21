@@ -454,6 +454,15 @@ def main() -> None:
                       r["conferenceGames"]["wins"], r["conferenceGames"]["losses"]]
                      for r in pull(f"/records?year={y}", args.refresh) if r.get("classification") in ("fbs", "fcs")]
         write("history/records_2021_2025.json", {"fields": ["year", "team_id", "team", "conference", "wins", "losses", "conf_wins", "conf_losses"], "rows": recs})
+        # Playoff fields of the last three seasons (a school's media score counts playoff trips).
+        cfp = []
+        for y in range(SEASON - 3, SEASON):
+            ids = set()
+            for g in pull(f"/games?year={y}&seasonType=postseason", args.refresh):
+                if "Playoff" in (g.get("notes") or "") or "CFP" in (g.get("notes") or ""):
+                    ids |= {g.get("homeId"), g.get("awayId")}
+            cfp += [[y, i] for i in sorted(x for x in ids if x is not None)]
+        write(f"history/playoff_{SEASON - 3}_{SEASON - 1}.json", {"fields": ["year", "team_id"], "rows": cfp})
 
     write("manifest.json", {
         "season": SEASON, "start_date": start, "built": datetime.now(EASTERN).isoformat(timespec="seconds"),

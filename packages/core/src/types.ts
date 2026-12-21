@@ -1,4 +1,5 @@
 import type { DepthChart, SchemeOffsets } from "./compiler.ts";
+import type { BrandHistory } from "./brand.ts";
 import type { Pos, RatedPlayer } from "./players.ts";
 import type { DefLine, InGameInjury } from "./gameday.ts";
 import type { DriveRecord, PlayRecord, TeamBox, TeamRatings } from "@cfb/engine";
@@ -171,6 +172,8 @@ export interface SeedBundle {
   recruiting?: RecruitSeed;
   /** Former FBS head coaches out of work when the league starts (coach_pool.json); absent in old seeds. */
   coach_pool?: { first: string; last: string; career: Coach["career"] }[];
+  /** Real seasons before the league: records, recruiting classes and playoff fields (brand.ts); absent in old seeds. */
+  history?: BrandHistory;
 }
 
 export interface TeamPlayers {
