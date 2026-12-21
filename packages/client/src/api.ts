@@ -260,9 +260,12 @@ export interface LeagueState {
   id: string; name: string; year: number; date: string; user_team_id: number | null; settings: Settings; done: boolean;
   champion: number | null; upcoming: CalEvent[]; my_next_game: Game | null; ap: { team_id: number; points: number }[];
   playoff: PlayoffState | null; news: NewsItem[]; career: CareerView | null; past: SeasonSummary[]; inbox_unread?: number;
+  /** What needs you at this time of year (null without a team). */
+  agenda?: Agenda | null;
 }
 
-export type { RatedPlayer, SeasonSummary } from "@cfb/core";
+export type { RatedPlayer, SeasonSummary, Agenda, AgendaItem } from "@cfb/core";
+import type { Agenda } from "@cfb/core";
 import type { SeasonSummary } from "@cfb/core";
 import type { RatedPlayer } from "@cfb/core";
 export type DepthChart = Record<string, number[]>;

@@ -1,6 +1,6 @@
 import { useLeague, useData } from "../App.tsx";
-import { api, type RetentionData } from "../api.ts";
-import { Logo, TeamName, addDays, fmtDate, shortDate } from "../util.tsx";
+import { api, type Agenda } from "../api.ts";
+import { Logo, TeamName, fmtDate, shortDate } from "../util.tsx";
 import { GameTable, NewsList, Panel } from "./common.tsx";
 import { CareerCard } from "./Career.tsx";
 
@@ -10,7 +10,6 @@ export function Home() {
   const myGames = useData(() => (my != null ? api.schedule(id, { team: String(my) }) : Promise.resolve([])), [my]);
   const today = useData(() => api.schedule(id, { date: state.date }), [state.date]);
   const headlines = useData(() => api.news(id, { stories: "0", limit: "12" }), []);
-  const keep = useData(() => (my != null ? api.retention(id) : Promise.resolve(null)), [my, state.date]);
   const myStories = useData(() => (my != null ? api.news(id, { team: String(my), kind: "story", limit: "3" }) : Promise.resolve([])), [my]);
   const recent = (myGames ?? []).filter((g) => g.status === "final").slice(-3);
   const next = (myGames ?? []).filter((g) => g.status !== "final").slice(0, 3);
@@ -29,7 +28,7 @@ export function Home() {
             <span className="small muted">or sim the day and your coordinators play it</span>
           </div>
         )}
-        {keep && <NeedsYou keep={keep} />}
+        {state.agenda && <ThisTimeOfYear a={state.agenda} />}
         {my != null && (
           <Panel title={`${team(my)?.school} (${rec.w}-${rec.l})`} right={<a href={`#/l/${id}/team/${my}`}>Team page</a>}>
             <h4>Up next</h4>
@@ -74,30 +73,41 @@ export function Home() {
   );
 }
 
-/** What needs you this week: renewal talks, the portal, and players thinking about leaving. */
-function NeedsYou({ keep }: { keep: RetentionData }) {
-  const { id, state } = useLeague();
-  const rows = keep.rows.filter((r) => !r.watch.leaving);
-  const shopping = rows.filter((r) => (r.watch.watch === "shopping" || r.watch.watch === "gone") && r.importance <= 40);
-  const open = keep.rows.filter((r) => r.talk && !r.talk.outcome && r.talk.plan?.kind === "needs_you" && !r.talk.offer);
-  const answers = keep.rows.filter((r) => r.talk?.offer && r.talk.offer.answer <= addDays(state.date, 1));
-  const portal = state.upcoming.find((e) => e.type === "portal_window");
-  const items: { text: string; href: string }[] = [];
-  if (keep.talks_open) {
-    const pending = keep.rows.filter((r) => r.talk?.pending).length;
-    if (pending) items.push({ text: `Confirm ${pending} auto-renewal${pending === 1 ? "" : "s"} (or revoke one to send him to the portal)`, href: `#/l/${id}/renewals` });
-    if (open.length) items.push({ text: `${open.length} player${open.length === 1 ? "" : "s"} in renewal talks need${open.length === 1 ? "s" : ""} your decision`, href: `#/l/${id}/renewals` });
-    if (answers.length) items.push({ text: `${answers.length} answer${answers.length === 1 ? "" : "s"} to your offers due by tomorrow`, href: `#/l/${id}/retention` });
-    items.push({ text: `Talks close December 31; the portal opens ${portal ? shortDate(portal.date) : "January 2"}`, href: `#/l/${id}/retention` });
-  } else if (keep.portal_open) {
-    items.push({ text: "The transfer portal is open: bid for players to fill your needs", href: `#/l/${id}/portal` });
-  }
-  if (shopping.length) items.push({ text: `${shopping.length} of your key player${shopping.length === 1 ? " is" : "s are"} shopping: ${shopping.slice(0, 3).map((r) => `${r.pos} ${r.name}`).join(", ")}`, href: `#/l/${id}/retention` });
-  if (!items.length) return null;
+/**
+ * This time of year: what needs you now (most pressing first), what's on your radar but can't be acted on
+ * yet, and the next dates that bring work. It replaces a flat list of notices that ignored the calendar.
+ */
+function ThisTimeOfYear({ a }: { a: Agenda }) {
+  const { id } = useLeague();
+  const href = (to: string) => `#/l/${id}/${to}`;
+  if (!a.now.length && !a.watch.length && !a.ahead.length) return null;
   return (
-    <div className="needsyou">
-      <h3>Needs you</h3>
-      <ul>{items.map((x, i) => <li key={i}><a href={x.href}>{x.text}</a></li>)}</ul>
+    <div className="needsyou agenda">
+      <div className="agenda-head"><h3>{a.label}</h3><span className="small muted">{a.blurb}</span></div>
+      {a.now.length > 0 ? (
+        <>
+          <h4>Needs you now</h4>
+          <ul>{a.now.map((x) => (
+            <li key={x.key} className={x.urgent ? "urgent" : ""}><a href={href(x.to)}>{x.text}</a>{x.why && <span className="small muted"> {x.why}</span>}</li>
+          ))}</ul>
+        </>
+      ) : <p className="small muted">Nothing pressing today.</p>}
+      {a.watch.length > 0 && (
+        <>
+          <h4>Keep an eye on</h4>
+          <ul className="watch">{a.watch.map((x) => (
+            <li key={x.key}><a href={href(x.to)}>{x.text}</a>{x.why && <span className="small muted"> {x.why}</span>}</li>
+          ))}</ul>
+        </>
+      )}
+      {a.ahead.length > 0 && (
+        <>
+          <h4>Coming up for you</h4>
+          <table className="grid tight"><tbody>{a.ahead.map((x) => (
+            <tr key={x.label + x.date}><td className="nowrap">{shortDate(x.date)}{x.end ? `–${shortDate(x.end)}` : ""}</td><td><a href={href(x.to)}>{x.label}</a> <span className="small muted">{x.what}</span></td></tr>
+          ))}</tbody></table>
+        </>
+      )}
     </div>
   );
 }

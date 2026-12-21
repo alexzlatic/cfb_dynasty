@@ -4663,7 +4663,17 @@ export class Season {
       const rk = this.latestPoll("ap")?.ranks.findIndex((x) => x.team_id === me) ?? -1;
       subject += rk >= 0 && rk < 25 ? ` · ${this.team(me).school} No. ${rk + 1}` : ` · ${this.team(me).school} unranked`;
     }
-    this.mail({ ...r, date: n.date, subject, body: n.body, team_ids: n.team_ids.length ? n.team_ids : [me], news_id: n.id, urgent: URGENT_NEWS.test(n.headline) || undefined });
+    this.mail({ ...r, date: n.date, subject, body: n.body, team_ids: n.team_ids.length ? n.team_ids : [me], news_id: n.id, urgent: this.urgentNews(n) || undefined });
+  }
+
+  /**
+   * Whether a news item needs an answer now. A player shopping during the season can't leave until the
+   * portal opens, so his alert is a heads-up until renewal talks open (then it's a deadline).
+   */
+  private urgentNews(n: NewsItem): boolean {
+    if (!URGENT_NEWS.test(n.headline)) return false;
+    if (n.kind === "retention" && /is shopping/.test(n.headline) && !this.state.talks) return false;
+    return true;
   }
 
   private addGame(rep: DayReport, g: Omit<Game, "id" | "status" | "home_score" | "away_score" | "overtime" | "kickoff_et" | "week" | "conference_game">): Game {

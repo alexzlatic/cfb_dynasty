@@ -7,6 +7,7 @@ import { AWARD_NAMES, AREAS, EXPENSE_LINES, REVENUE_LINES, FOCUS_MAX, POSITIONS,
 import { SCHEMES, schemeLayout, schemeRating, type RatedPlayer, type Scheme } from "@cfb/core";
 import { LEAGUE } from "@cfb/engine";
 import { ALL_BOWLS, NY6, PCSA_CAP, realConferences, tieInsFor } from "@cfb/core";
+import { agenda } from "@cfb/core";
 import { CAROUSEL_CLOSE, ROLE_NAMES, letGoChance, salaryFor, staffBudget, staffPay, staffRecs, type CoachRec } from "@cfb/core";
 import type { Action } from "./league.ts";
 import type { LeagueManager } from "./manager.ts";
@@ -128,6 +129,7 @@ export function startServer(opts: ServerOptions, port: number): Server {
           champion: s.champion, upcoming, my_next_game: myGames.find((g) => g.status !== "final") ?? null,
           ap: S.latestPoll("ap")?.ranks.slice(0, 25) ?? [], playoff: s.playoff,
           news: s.news.slice(-12).reverse(), career: career(), past: s.past ?? [], inbox_unread: lg.inbox({ unread: true, limit: 1 }).unread,
+          agenda: agenda(S),
         };
       }
       case route === "career": {

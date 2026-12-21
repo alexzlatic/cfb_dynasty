@@ -166,7 +166,7 @@ function Shell({ id, screen, arg, sub, ctx, state, teams, busy, setBusy, toast, 
         <div className="today"><div className="date">{fmtDate(state.date, true)}</div><div className="small">{state.name}</div></div>
         <SimControls busy={busy} done={state.done} year={state.year} onSim={sim} date={state.date} />
       </header>
-      <Nav id={id} screen={screen} arg={arg} my={my?.id ?? null} gameday={state.my_next_game?.date === state.date} unread={state.inbox_unread ?? 0} />
+      <Nav id={id} screen={screen} arg={arg} my={my?.id ?? null} gameday={state.my_next_game?.date === state.date} unread={state.inbox_unread ?? 0} todo={state.agenda?.now.map((x) => x.to) ?? []} />
       <main className="page">
         {screen === "home" && <Home />}
         {screen === "calendar" && <CalendarScreen />}
@@ -212,8 +212,11 @@ function Shell({ id, screen, arg, sub, ctx, state, teams, busy, setBusy, toast, 
 }
 
 /** The two-level menu: sections across the top, the open section's pages underneath. */
-function Nav({ id, screen, arg, my, gameday, unread }: { id: string; screen: string; arg?: string; my: number | null; gameday: boolean; unread: number }) {
+function Nav({ id, screen, arg, my, gameday, unread, todo }: { id: string; screen: string; arg?: string; my: number | null; gameday: boolean; unread: number; todo: string[] }) {
   const cur = sectionOf(screen, arg, my);
+  // Pages with something on this time of year's agenda get a dot, and so do their sections.
+  const want = new Set(todo.map((to) => `#/l/${id}/${to}`));
+  const due = (p: NavPage) => want.has(p.href(id, my));
   const visible = (p: NavPage) => (!p.mine || my != null) && (p.label !== "Game day" || gameday || screen === "live");
   const sec = NAV.find((x) => x.key === cur)!;
   return (
@@ -221,11 +224,11 @@ function Nav({ id, screen, arg, my, gameday, unread }: { id: string; screen: str
       <div className="sections">
         {NAV.filter((x) => x.pages.some(visible)).map((x) => {
           const first = x.pages.find(visible)!;
-          return <a key={x.key} href={first.href(id, my)} className={x.key === cur ? "on" : ""}>{x.label}{x.key === "team" && gameday && <span className="dot" title="Game day" />}{x.key === "home" && my != null && unread > 0 && <span className="badge" title="Unread messages">{unread}</span>}</a>;
+          return <a key={x.key} href={first.href(id, my)} className={x.key === cur ? "on" : ""}>{x.label}{(x.key === "team" && gameday) || (x.key !== cur && x.pages.some((p) => visible(p) && due(p))) ? <span className="dot" title={x.key === "team" && gameday ? "Game day" : "Something here needs you"} /> : null}{x.key === "home" && my != null && unread > 0 && <span className="badge" title="Unread messages">{unread}</span>}</a>;
         })}
       </div>
       <div className="pages">
-        {sec.pages.filter(visible).map((p) => <a key={p.label} href={p.href(id, my)} className={(p.on(screen, arg, my) ? "on" : "") + (p.label === "Game day" ? " gameday" : "")}>{p.label}{p.label === "Inbox" && unread > 0 && <span className="badge">{unread}</span>}</a>)}
+        {sec.pages.filter(visible).map((p) => <a key={p.label} href={p.href(id, my)} className={(p.on(screen, arg, my) ? "on" : "") + (p.label === "Game day" ? " gameday" : "")}>{p.label}{p.label === "Inbox" && unread > 0 && <span className="badge">{unread}</span>}{due(p) && <span className="dot" title="Needs you now" />}</a>)}
       </div>
     </nav>
   );
