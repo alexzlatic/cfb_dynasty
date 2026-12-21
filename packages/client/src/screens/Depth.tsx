@@ -4,7 +4,7 @@ import { useData, useLeague } from "../App.tsx";
 import { api, type DepthChart, type Injury, type RatedPlayer } from "../api.ts";
 import { Logo } from "../util.tsx";
 import { Panel } from "./common.tsx";
-import { InjuryTag, Rating, outUntil, playerLink, ratingTier } from "./Players.tsx";
+import { InjuryTag, Rating, outUntil, playerLink } from "./Players.tsx";
 
 /** How many players a slot can list (the server's limit). */
 const MAX_LIST = 4;
@@ -121,50 +121,71 @@ export function DepthScreen({ tid }: { tid: number }) {
     },
   } : {};
 
-  const row = (slot: Slot, pid: number, i: number) => {
+  /** One player on the chart: his rating, name, fit and flags, with keyboard controls that show on hover or focus. */
+  const chip = (slot: Slot, pid: number, i: number) => {
     const p = byId.get(pid);
     const list = depth[slot] ?? [];
     const oop = p && !SLOT_POS[slot].includes(p.pos);
-    const at = over?.slot === slot ? over.idx : -1;
-    const cls = ["drow", i === 0 ? "starter" : "", drag?.pid === pid && drag.from === slot ? "dragging" : "",
-      at === i ? "drop-before" : "", at === i + 1 && i === list.length - 1 ? "drop-after" : ""].filter(Boolean).join(" ");
+    const cls = ["dchip", i === 0 ? "starter" : "", drag?.pid === pid && drag.from === slot ? "dragging" : ""].filter(Boolean).join(" ");
     return (
-      <li key={pid} className={cls} data-pid={pid} {...dragProps({ pid, from: slot })} {...dropProps(slot, i)}>
-        {mine && <span className="grip" aria-hidden>⋮⋮</span>}
-        <span className="dnum">{i + 1}</span>
+      <div className={cls} data-pid={pid} {...dragProps({ pid, from: slot })}>
         {p ? <>
           <Rating v={p.ovr} />
-          <span className="obar" title={`Overall ${p.ovr}`}><span className={ratingTier(p.ovr)} style={{ width: `${Math.max(4, Math.min(100, (p.ovr - 40) / 0.59))}%` }} /></span>
-          <span className="dname" title={`${p.first} ${p.last}, ${p.pos} ${p.class}`}><a href={`#/l/${id}/player/${p.id}`}>{p.first.slice(0, 1)}. {p.last}</a> <span className="muted small">{p.class}</span></span>
-          <FitTag f={data.fit?.[pid]} />
-          {oop && <span className="oop" title={`A ${p.pos} playing ${SLOT_LABELS[slot].toLowerCase()} plays well below a starter`}>Out of pos.</span>}
-          <InjuryTag i={hurt.get(pid)} />
-          {i === 0 && (starterCount.get(pid) ?? 0) > 1 && <span className="warn small" title="He starts at two slots; his backup plays here">x2</span>}
+          <span className="dname" title={`${p.first} ${p.last}, ${p.pos} ${p.class}`}><a href={`#/l/${id}/player/${p.id}`}>{p.first.slice(0, 1)}. {p.last}</a> <span className="dclass">{p.class}</span></span>
+          <span className="dflags">
+            {oop && <span className="oop" title={`A ${p.pos} playing ${SLOT_LABELS[slot].toLowerCase()} plays well below a starter`}>{p.pos}</span>}
+            <InjuryTag i={hurt.get(pid)} />
+            {i === 0 && (starterCount.get(pid) ?? 0) > 1 && <span className="warn small" title="He starts at two slots; his backup plays here">x2</span>}
+            <FitTag f={data.fit?.[pid]} />
+          </span>
         </> : <span className="muted">-</span>}
         {mine && (
           <span className="dbtns">
-            <button disabled={i === 0} onClick={() => move(pid, slot, slot, i - 1)} title="Move up" aria-label={`Move ${p?.last ?? ""} up`}>▲</button>
-            <button disabled={i === list.length - 1} onClick={() => move(pid, slot, slot, i + 2)} title="Move down" aria-label={`Move ${p?.last ?? ""} down`}>▼</button>
+            <button disabled={i === 0} onClick={() => move(pid, slot, slot, i - 1)} title="Move up the slot" aria-label={`Move ${p?.last ?? ""} up`}>◀</button>
+            <button disabled={i === list.length - 1} onClick={() => move(pid, slot, slot, i + 2)} title="Move down the slot" aria-label={`Move ${p?.last ?? ""} down`}>▶</button>
             <button onClick={() => move(pid, slot, null, 0)} title="Take him off this slot" aria-label={`Remove ${p?.last ?? ""}`}>×</button>
           </span>
         )}
-      </li>
-    );
-  };
-
-  const slotBox = (slot: Slot) => {
-    const list = depth[slot] ?? [];
-    return (
-      <div key={slot} className={"dslot" + (drag && over?.slot === slot ? " over" : "")} data-slot={slot} {...dropProps(slot, null)}>
-        <div className="dslot-head"><strong>{SLOT_LABELS[slot]}</strong> <span className="muted small">{SLOT_POS[slot].join(" / ")}</span></div>
-        <ol className="dlist">
-          {list.map((pid, i) => row(slot, pid, i))}
-          {!list.length && <li className="drow empty"><span className="muted small">{mine ? "Drag a player here" : "Nobody listed"}</span></li>}
-        </ol>
-        {mine && list.length < MAX_LIST && <PlayerSelect slot={slot} players={data.players} hurt={hurt} onChange={(v) => move(v, null, slot, list.length)} />}
       </div>
     );
   };
+
+  /** A slot is one row: its starter, then each backup in turn. Dropping on a cell puts the player at that place. */
+  const slotRow = (slot: Slot) => {
+    const list = depth[slot] ?? [];
+    const at = drag && over?.slot === slot ? over.idx : -1;
+    const cell = (i: number) => {
+      const pid = list[i];
+      const hint = at === i && pid != null ? " drop-before" : at === i ? " drop-here" : "";
+      return (
+        <td key={i} className={"dcell" + hint} onDragOver={dropProps(slot, null).onDragOver && ((e) => { if (!drag) return; e.preventDefault(); e.stopPropagation();
+            e.dataTransfer.dropEffect = drag.from && slot !== drag.from && copyKey(e) ? "copy" : "move";
+            const idx = Math.min(i, list.length); if (over?.slot !== slot || over.idx !== idx) setOver({ slot, idx }); })}
+          onDrop={dropProps(slot, null).onDrop}>
+          {pid != null ? chip(slot, pid, i)
+            : i === list.length && mine ? <PlayerSelect slot={slot} players={data.players} hurt={hurt} onChange={(v) => move(v, null, slot, list.length)} />
+            : i === 0 ? <span className="muted small">{mine ? "Drag a player here" : "Nobody listed"}</span> : null}
+        </td>
+      );
+    };
+    return (
+      <tr key={slot} data-slot={slot} className={drag && over?.slot === slot ? "over" : ""}>
+        <th scope="row">{SLOT_LABELS[slot]} <span className="dpos">{SLOT_POS[slot].join("/")}</span></th>
+        {Array.from({ length: MAX_LIST }, (_, i) => cell(i))}
+      </tr>
+    );
+  };
+
+  const unit = (title: string, slots: Slot[], right?: string) => (
+    <Panel key={title} title={title} right={right}>
+      <div className="scrollx">
+        <table className="grid dtable">
+          <thead><tr><th scope="col">Slot</th><th scope="col">Starter</th><th scope="col">2nd</th><th scope="col">3rd</th><th scope="col">4th</th></tr></thead>
+          <tbody>{slots.map(slotRow)}</tbody>
+        </table>
+      </div>
+    </Panel>
+  );
 
   const unlisted = data.players.filter((p) => !listed.has(p.id)).sort((a, b) => a.pos.localeCompare(b.pos) || b.ovr - a.ovr);
 
@@ -183,32 +204,31 @@ export function DepthScreen({ tid }: { tid: number }) {
         )}
       </div>
       {err && <p className="error">{err}</p>}
-      {mine ? <p className="muted small">Drag players to reorder a slot or move them to another; hold Ctrl (or Alt) as you drop to list a player at both. The arrows and the add list do the same from the keyboard. Fit is your staff's read of how each player suits the coaches' system.</p>
+      {mine ? <p className="muted small">Drag players to reorder a slot or move them to another; hold Ctrl (or Alt) as you drop to list a player at both. Each row is a slot, starter first. The arrows on a player and the add list do the same from the keyboard. Fit is your staff's read of how each player suits the coaches' system.</p>
         : <p className="muted small">You can edit only your own team's depth chart.</p>}
-      <div className="cols even">
-        {depthSides().map((side) => (
-          <div key={side.title}>
-            {side.groups.map((g) => <Panel key={g.title} title={g.title}><div className="dslots">{g.slots.map(slotBox)}</div></Panel>)}
-          </div>
-        ))}
-      </div>
-      {mine && (
-        <div className="cols even">
-          <div className={"dpool" + (drag?.from && over?.slot === null ? " over" : "")} {...dropProps(null, null)}>
-            <Panel title={`Not on the depth chart (${unlisted.length})`}>
-              <p className="small muted">Drag from here onto a slot; drag a listed player here to take him off that slot.</p>
-              <ul className="dpool-list">{unlisted.map((p) => (
-                <li key={p.id} className="drow" data-pid={p.id} {...dragProps({ pid: p.id, from: null })}>
-                  <span className="grip" aria-hidden>⋮⋮</span><Rating v={p.ovr} />
-                  <span className="dname">{playerLink(id, p)} <span className="muted small">{p.pos} {p.class}</span></span>
-                  <FitTag f={data.fit?.[p.id]} /><InjuryTag i={hurt.get(p.id)} />
-                </li>
-              ))}</ul>
-            </Panel>
-          </div>
-          <div><Redshirts players={data.players} gp={data.gp} list={data.redshirts} max={data.redshirt_games} busy={busy} onToggle={redshirt} /></div>
+      <div className="dlayout">
+        <div className="dmain">
+          {depthSides().flatMap((side) => side.title === "Offense" ? [unit("Offense", side.groups.flatMap((g) => g.slots))]
+            : [unit("Defense", side.groups.filter((g) => g.title !== "Special teams").flatMap((g) => g.slots)), unit("Special teams", side.groups.find((g) => g.title === "Special teams")?.slots ?? [])])}
         </div>
-      )}
+        {mine && (
+          <aside className="dside">
+            <div className={"dpool" + (drag?.from && over?.slot === null ? " over" : "")} {...dropProps(null, null)}>
+              <Panel title={`Not on the chart (${unlisted.length})`}>
+                <p className="small muted">Drag from here onto a slot; drag a listed player here to take him off that slot.</p>
+                <ul className="dpool-list">{unlisted.map((p) => (
+                  <li key={p.id} className="drow" data-pid={p.id} {...dragProps({ pid: p.id, from: null })}>
+                    <span className="grip" aria-hidden>⋮⋮</span><Rating v={p.ovr} />
+                    <span className="dname">{playerLink(id, p)} <span className="muted small">{p.pos} {p.class}</span></span>
+                    <FitTag f={data.fit?.[p.id]} /><InjuryTag i={hurt.get(p.id)} />
+                  </li>
+                ))}</ul>
+              </Panel>
+            </div>
+            <Redshirts players={data.players} gp={data.gp} list={data.redshirts} max={data.redshirt_games} busy={busy} onToggle={redshirt} />
+          </aside>
+        )}
+      </div>
       <p className="muted small">Each game starts the first healthy player listed at each slot; tired players rotate out to the next one, and injured players are skipped until they are back. A player out of position plays well below a starter.</p>
     </div>
   );

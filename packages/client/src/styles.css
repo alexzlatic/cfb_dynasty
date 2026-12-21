@@ -772,3 +772,61 @@ table.grid tr.mine td, div.mine, span.mine { background: var(--mine); }
 .dual .track .r-ok { background: #e7b54a; } .dual .track .r-low { background: #ff7a6b; }
 .dual .track .pot { opacity: .3; }
 table.grid td tr.mine td { background: transparent; }
+/* Home: next game strip, then three columns */
+.nextgame { display: flex; align-items: center; gap: 14px 28px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; margin-bottom: 14px; }
+.nextgame.today { border-color: var(--down); }
+.nextgame .ng-when { font-size: 12px; color: var(--accent); letter-spacing: .04em; }
+.nextgame.today .ng-when { color: var(--down); }
+.nextgame .ng-match { display: flex; align-items: center; gap: 18px; flex: 1 1 420px; flex-wrap: wrap; }
+.nextgame .ng-team { display: flex; align-items: center; gap: 12px; color: var(--ink); }
+.nextgame .ng-team:hover { text-decoration: none; color: #7cc8ff; }
+.nextgame .ng-name { font-size: 22px; font-weight: 600; }
+.nextgame .ng-rank { font: 500 14px var(--mono); color: var(--muted); margin-right: 6px; }
+.nextgame .ng-at { font: 13px var(--mono); color: var(--muted); }
+.nextgame .ng-go { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.nextgame .button { padding: 9px 14px; }
+a.button { background: var(--raised); border-color: var(--edge); color: var(--ink); }
+a.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.homegrid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1250px) { .homegrid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } .homegrid > div:last-child { grid-column: 1 / -1; } }
+@media (max-width: 800px) { .homegrid { grid-template-columns: 1fr; } }
+.hometeam tr.mine td { background: transparent; }
+.needsyou.agenda { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.needsyou.agenda h3.agenda-head { display: flex; align-items: center; gap: 8px; margin: -12px -14px 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+.needsyou.agenda h3 .count { margin-left: auto; font: 500 12px var(--mono); color: var(--down); text-transform: none; letter-spacing: 0; }
+.agenda-blurb { margin: 0 0 4px; }
+.agenda .agenda-items td.due, .agenda table td.nowrap { font: 12px var(--mono); width: 84px; color: var(--muted); }
+.agenda .agenda-items tr.urgent td.due { color: var(--down); }
+.agenda .agenda-items tr.urgent a { color: #7cc8ff; font-weight: 600; }
+.dash-stats b { font-family: var(--mono); font-weight: 600; font-size: 20px; }
+.hometeam table.grid tr.mine td { background: transparent; }
+.homegrid table.games td.small, .homegrid table.games td:first-child { white-space: nowrap; }
+.homegrid table.games td:last-child { display: none; }
+.homegrid table.games td { padding-left: 6px; padding-right: 6px; }
+/* Depth chart: one table per unit, a slot per row, starter first */
+.dlayout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+.dside { position: sticky; top: 130px; }
+@media (max-width: 1100px) { .dlayout { grid-template-columns: 1fr; } .dside { position: static; } }
+table.dtable { table-layout: fixed; min-width: 860px; }
+table.dtable thead th:first-child { width: 150px; }
+table.dtable tbody th { text-align: left; font-weight: 500; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); background: transparent; white-space: nowrap; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+table.dtable tbody tr:last-child th { border-bottom: 0; }
+table.dtable .dpos { font: 11px var(--mono); color: var(--muted); margin-left: 4px; }
+table.dtable td.dcell { padding: 4px 6px; border-left: 1px solid var(--line); }
+table.dtable td.dcell.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+table.dtable td.dcell.drop-here { background: #0e2230; }
+table.dtable tr.over th { color: var(--accent); }
+table.dtable select.dadd { margin: 0; font-size: 12px; padding: 4px 6px; color: var(--muted); background: transparent; border-style: dashed; }
+.dchip { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 4px; border-radius: 6px; position: relative; }
+.dchip[draggable="true"] { cursor: grab; }
+.dchip:hover { background: var(--raised); }
+.dchip.dragging { opacity: .4; }
+.dchip.starter .dname > a { font-weight: 600; }
+.dchip .dname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dchip .dname a { color: var(--ink); }
+.dchip .dname a:hover { color: #7cc8ff; }
+.dchip .dclass { font: 11px var(--mono); color: var(--muted); }
+.dchip .dflags { display: flex; gap: 4px; align-items: center; flex: none; }
+.dchip .dbtns { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; background: var(--raised); border-radius: 6px; padding: 2px; opacity: 0; pointer-events: none; }
+.dchip:hover .dbtns, .dchip:focus-within .dbtns { opacity: 1; pointer-events: auto; }
+.dchip .dbtns button { padding: 0 6px; font-size: 10px; line-height: 20px; min-height: 0; }
