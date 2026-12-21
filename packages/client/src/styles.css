@@ -742,6 +742,36 @@ table.pitchparts tr.total td { font-weight: 700; border-top: 2px solid var(--lin
 .filters button.on, .seg button.on, .needs-grid .need.on { background: #0e2230; color: var(--accent); border-color: #2b6a92; }
 table.grid tr.mine td, div.mine, span.mine { background: var(--mine); }
 
+/* Player and prospect headers: a flat panel, the school's color as a rule on the left, numbers as plain stat blocks */
+.hero { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--c1); border-radius: 10px; color: var(--ink) !important; padding: 16px 20px; gap: 18px; }
+.hero .jersey { display: none; }
+.hero > .logo { filter: none; width: 64px; height: 64px; }
+.hero .chip .logo { filter: none; }
+.hero .kicker { font: 500 12px var(--mono); letter-spacing: .02em; text-transform: uppercase; color: var(--muted); opacity: 1; }
+.hero .kicker a { color: var(--muted) !important; }
+.hero h1 { font-size: 26px; margin: 4px 0 2px; }
+.hero .bio { font: 13px var(--mono); color: var(--muted); opacity: 1; }
+.hero .chip { background: transparent; border-color: var(--edge); color: var(--ink); }
+.hero .chip.bad { border-color: #6b2a24; color: var(--down); background: transparent; }
+.hero .chip.gold { background: transparent; border-color: #5a4614; color: var(--warnc); }
+.hero .chip.watch { color: #fff; }
+.hero .dials { gap: 28px; }
+.hero .dial { background: transparent; padding: 0; min-width: 0; text-align: left; color: var(--ink); display: flex; flex-direction: column; }
+.hero .dial svg { display: none; }
+.dial .dnum { display: none; }
+.hero .dial .dnum { display: block; order: 2; font: 600 34px/1.1 var(--mono); color: var(--ink); }
+.hero .dial.t-r-elite .dnum { color: #4fd18b; } .hero .dial.t-r-great .dnum { color: #8fe0a8; } .hero .dial.t-r-good .dnum { color: #7cc8ff; }
+.hero .dial.t-r-ok .dnum { color: #e7b54a; } .hero .dial.t-r-low .dnum { color: #ff7a6b; }
+.hero .dial.faded .dnum { opacity: .85; }
+.hero .dial .dlabel { order: 1; font: 500 11px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); opacity: 1; }
+.hero .dial .drange { order: 3; font: 12px var(--mono); color: var(--muted); opacity: 1; }
+.hero .dial .stars { order: 4; font-size: 11px; }
+.dual .track { height: 8px; border: 0; background: var(--line); }
+.dual .nums { font-family: var(--mono); }
+.dual .track .r-elite { background: #4fd18b; } .dual .track .r-great { background: #8fe0a8; } .dual .track .r-good { background: #4cc2ff; }
+.dual .track .r-ok { background: #e7b54a; } .dual .track .r-low { background: #ff7a6b; }
+.dual .track .pot { opacity: .3; }
+table.grid td tr.mine td { background: transparent; }
 /* Home: next game strip, then three columns */
 .nextgame { display: flex; align-items: center; gap: 14px 28px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; margin-bottom: 14px; }
 .nextgame.today { border-color: var(--down); }
