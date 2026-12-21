@@ -117,17 +117,26 @@ leads down to FCS stop playing instead.
 You see every entrant with his reasons (public once he's in), his ask, how many offers he has and where
 he's leaning, plus your needs and how much of next season's budget is left after your other offers.
 
-## The Protect College Sports Act (setting)
+## The Protect College Sports Act
+
+Congress passed the Act in December 2026 (Settings, `pcsa`: "enacted", the default, puts it in force on
+January 1, 2027, so from the first winter's portal; "start" from the league's first day; "off" never; see
+`law.ts`).
 
 - **One free transfer:** a second transfer costs a season of eligibility, which weighs on his decision
-  to enter and shows on the portal list.
-- **Five seasons in five years:** fourth-year players stay for a fifth unless they're done or turn pro
-  (better players more often), instead of today's redshirt-based exits.
+  to enter and shows on the portal list. Exceptions, as in the law: his head coach left this winter (fired,
+  retired, resigned or hired away), or he's a graduate transfer (four seasons played). A transfer under an
+  exception doesn't use up his free one. Transfers made before the Act don't count (players start with no
+  transfer history).
+- **Five seasons in five years** (the clock starts at 19 or when he enrolls): fourth-year players stay for
+  a fifth unless they're done or turn pro (better players more often), instead of today's redshirt-based
+  exits.
 - **Retention fund:** only for players who've completed a season at the school (a transfer who just
   arrived can't get it).
-- Not modeled yet: the ban on head coaches leaving mid-season (career moves, M4); the 20-team
-  conference cap and 5% agent fees have no effect on play. Players start with no transfer history (moves
-  are counted from the first winter).
+- **The window:** the law asks for a portal window of two to five weeks after a sport's season, with
+  contact allowed for five weeks starting a week after the last game. The game keeps the two-week January
+  window, and players whose teams are still playing enter the day after their last game, so everyone gets
+  his window after his season.
 
 ## Gates
 
@@ -149,6 +158,26 @@ entrants found schools, 96 of them at power programs. Moves between levels run 1
 winter and drift lower after it, P4 to G5 most (power schools fill more of their needs with freshmen once
 the sim's own recruiting classes arrive); worth revisiting with the coaching carousel (M4). A full winter
 runs in about ten seconds headless.
+
+### Under the Act
+
+The same dynasty (`scripts/portal-gates.ts 3 7`, seed 7) with the Act on its real timeline, against the Act
+off. There is no portal under the Act yet to check against; this is what its rules do in the model.
+
+| | Act off, winter 2 | enacted, winter 1 (Jan 2027) | winter 2 | winter 3 (cap counts collectives) |
+|---|---|---|---|---|
+| Entry rate, P4 / G5 | 20.4% / 15.4% | 22.0 / 18.6 | 14.3 / 12.6 | 12.3 / 10.3 |
+| P4 entry by seasons in college (0-3) | 15.5, 27.4, 29.3, 21.8 | 16.5, 26.8, 29.2, 24.7 | 14.4, 17.9, 19.7, 16.8 | 9.7, 18.6, 17.4, 14.2 |
+| No school, P4 / G5 entrants | 16.2% / 22.7% | 13.5 / 22.7 | 13.8 / 22.2 | 17.5 / 28.8 |
+| P4 to P4 | 695 | 752 | 502 | 444 |
+
+The first winter under the Act looks like today's: nobody has a transfer on his record yet and that
+season's deals were signed before it. (These runs had the retention fund from 2027; it now starts in
+2028, so winter 2 sits between these numbers and the Act-off ones.) From the second winter about a third fewer players enter. Most of it
+is the retention fund: it pays players who have been at a school a year, and a transfer can't get it in his
+first season, so staying pays more than moving (with every rule on from the start, power-school entry drops
+from 22% to 17% in the first winter with no transfer history at all). The rest is the second-transfer cost.
+That is what the Act is for (fewer transfers, more continuity); no tuning was done to hold today's rates.
 
 ## Screens
 

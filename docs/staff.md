@@ -13,7 +13,7 @@ section of `season.ts` (the calendar, your actions and views).
 | Skills | Recruiting, scouting, development, game planning, scheme, 25-95. Hidden: you see your own staff's exactly, everyone else's give or take about 7 |
 | Reputation | 0-100, what schools hire on. Each season moves it 35% of the way to what the season says (25% in a coach's first year) |
 | Side and schemes | Offense or defense, and his offense and front. A new coordinator brings his scheme |
-| Contract | Salary and the year it runs through. Firing a coach costs 70% of the rest of his deal |
+| Contract | Salary and the year it runs through. Firing a coach costs 70% of the rest of his deal; a deal a power school signed under the Protect College Sports Act owes at most a year's base salary (see below) |
 
 What a season says about a coach: a head coach scores 50 + 60·(win pct - .5) + 40·(win pct - expected), +4 at
 a power program; a coordinator scores 45 + 8 × his unit's result against the roster's expectation (in
@@ -97,3 +97,20 @@ staff pay up to 115% of what a typical staff at your school costs. Buyouts go on
   else does). If security is 75+ at the end-of-season meeting your AD extends you five years with a raise.
 
 Not in M4 yet: non-conference scheduling.
+
+## The Protect College Sports Act
+
+With the Act in force (Settings; on its real timeline from January 2027):
+
+- **No mid-season moves.** A school can hire a sitting head coach or coordinator as its head coach while
+  either team is still playing (a title game, a bowl, the playoff), but he finishes the season where he is
+  and takes over the day after neither school has a game left (`CoachingState.pending`). Nobody else can hire
+  him meanwhile, his old job opens only when he leaves, and the market stays open past January 20 until the
+  last of these moves is done. Your own job offers wait for you the same way: you can't accept one until your
+  season is over, and the offer stays open until three days after your last game.
+- **Capped buyouts.** In a contract a power school (over $80M in athletics revenue) signs under the Act, the
+  buyout is at most his average annual base salary. Base salary is a small part of a coach's pay (most of it
+  is media and appearance money); the game takes it as 15% (`BASE_SALARY_SHARE`, an estimate: reported
+  bases run from $250,000 to a few million). Firing a power coach on a new deal costs a school about a
+  sixth of a season's pay instead of most of what's left. Who gets let go still follows the 2006-2024 fit;
+  the cheaper buyouts show up in the budget.

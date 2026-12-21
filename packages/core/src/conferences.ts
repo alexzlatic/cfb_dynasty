@@ -35,7 +35,7 @@ export interface ConferenceSetup { conferences: ConferenceDef[]; tie_ins?: TieIn
 export const INDEPENDENT = "FBS Independents";
 export const P4 = new Set(["SEC", "Big Ten", "ACC", "Big 12"]);
 /** The Protect College Sports Act's cap on a conference's football members. */
-export const PCSA_CAP = 20;
+export const PCSA_CAP = 22;
 
 /** Every bowl in selection order (the New Year's Six first). */
 export const ALL_BOWLS: Bowl[] = [...NY6, ...BOWLS];

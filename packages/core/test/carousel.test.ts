@@ -51,6 +51,31 @@ describe("coaching carousel", () => {
     expect(willing({ ...oc, rep: 55 }, g5job, "HC", jobs, 2026)).toBe(true);
   });
 
+  it("under the Act, a head coach hired from a team still playing takes over only when its season is over", () => {
+    const st = start();
+    const busyTeams = new Set(fbs.filter((t) => t.id % 3 === 0).map((t) => t.id));
+    let done = false;
+    const law = (d: string): MarketCtx => ({ ...ctxAt(d), law: true, busy: (tid) => !done && busyTeams.has(tid) });
+    let d = addDays(nthWeekday(2026, 11, 6, 4), 1);
+    openCarousel(st, law(d), results((id) => id % 13));
+    for (let i = 0; i < 20; i++, d = addDays(d, 1)) marketDay(st, law(d), { userCoach: null, close: false });
+    const waiting = st.pending ?? [];
+    expect(waiting.length).toBeGreaterThan(0);
+    for (const x of waiting) {
+      const c = st.coaches.find((k) => k.id === x.coach)!;
+      // He's still at his old school, and the new one holds the job for him.
+      expect(c.team_id).not.toBe(x.team_id);
+      expect(staffRecs(st, x.team_id).some((k) => k.role === "HC")).toBe(false);
+    }
+    done = true;
+    for (; d <= CAROUSEL_CLOSE(2026); d = addDays(d, 1)) marketDay(st, law(d), { userCoach: null, close: d === CAROUSEL_CLOSE(2026) });
+    expect(st.pending).toEqual([]);
+    for (const x of waiting) expect(st.coaches.find((k) => k.id === x.coach)!.team_id).toBe(x.team_id);
+    expect(st.openings).toEqual([]);
+    // Power-school deals signed under the Act carry the capped buyout.
+    expect(st.coaches.filter((c) => c.moved === 2026 && c.team_id != null && jobs.get(c.team_id)!.level === "p4").every((c) => c.capped)).toBe(true);
+  });
+
   it("fills every opening by the time the market closes, and is the same every time", () => {
     const a = start(), b = start();
     runOffseason(a, results((id) => id % 13));

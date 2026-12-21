@@ -14,9 +14,9 @@ describe("money", () => {
 
   it("caps revenue share and spends each school's budget without overpaying anyone", () => {
     expect(revenueCap(2025)).toBe(20_500_000);
-    expect(revenueCap(2026)).toBe(21_500_000);
+    expect(revenueCap(2026)).toBe(21_580_000);
     const p4 = footballPool({ conference: "SEC", school: "Georgia", level: "fbs", prestige: 90 }, 2026);
-    expect(p4).toBe(16_130_000);
+    expect(p4).toBe(16_190_000);
     // A school whose whole roster budget is under the cap can't give football all of it.
     expect(footballPool({ conference: "ACC", school: "Boston College", level: "fbs", prestige: 37 }, 2026, 10_500_000)).toBe(8_930_000);
     expect(footballPool({ conference: "Sun Belt", school: "Texas State", level: "fbs", prestige: 30 }, 2026)).toBeLessThan(p4 / 3);

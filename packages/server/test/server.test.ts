@@ -544,15 +544,22 @@ describe("money", () => {
   it("adopts the Protect College Sports Act's retention fund before the season's first game", async () => {
     const lg = manager.create({ name: "PCSA", user_team_id: 2509, seed: 9 });
     const before = lg.season.rosterPool(251)!;
-    lg.apply({ type: "update_settings", payload: { pcsa: true } });
+    // A league that starts in 2026 plays its first season before the Act takes effect.
+    expect(before.retention).toBe(0);
+    lg.apply({ type: "update_settings", payload: { pcsa: "start", collective_cap: false } });
     const after = lg.season.rosterPool(251)!;
     expect(after.retention).toBeGreaterThan(5_000_000);
     // The retention fund is booster money moved from the collective to the school, not new money.
     expect(Math.abs(after.total - before.total)).toBeLessThan(0.05 * before.total);
     for (const p of lg.season.roster(251)) if (lg.season.state.contracts![p.id]?.retention) expect(p.years).toBeGreaterThan(0);
     expect(lg.season.budget(251)!.revenue.donors).toBeGreaterThan(after.retention);
+    // Once collective money counts toward the cap, the whole roster budget fits under football's share of it.
+    lg.apply({ type: "update_settings", payload: { collective_cap: true } });
+    const capped = lg.season.rosterPool(251)!;
+    expect(capped.total).toBeLessThanOrEqual(lg.season.footballCeiling(2026) + 10_000);
+    expect(capped.total).toBeLessThan(after.total);
     lg.apply({ type: "sim", payload: { kind: "date", date: "2026-09-02" } });
-    expect(() => lg.apply({ type: "update_settings", payload: { pcsa: false } })).toThrow(/before the season's first game/);
+    expect(() => lg.apply({ type: "update_settings", payload: { pcsa: "off" } })).toThrow(/before the season's first game/);
   }, 60_000);
 
   it("a league saved before money gets its contracts when opened", async () => {

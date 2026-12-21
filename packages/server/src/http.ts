@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "no
 import { extname, join, normalize } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { HS_COLS, REGIONS, SCOUT_COST, SKILLS, TRIP_HOURS, STAFF_HOURS, SEASON_TIME, labPace, gradeOf, isPublic, regionOf, starsOf, staffSkill, timeSplit, type Pos, type Prospect, type Skill } from "@cfb/core";
-import { AWARD_NAMES, AREAS, EXPENSE_LINES, REVENUE_LINES, FOCUS_MAX, POSITIONS, activeContract, fmvCeiling, returning, eligibilityLeft, eligibilityYears, revenueCap, FOOTBALL_SHARE, LAB_AREAS, LAB_SLOTS, REDSHIRT_GAMES, autoDepth, prepEdge, records, securityLabel, type DefLine, type Game, type GameDetail, type PlayerSeason, type TeamSeason } from "@cfb/core";
+import { AWARD_NAMES, AREAS, EXPENSE_LINES, REVENUE_LINES, FOCUS_MAX, POSITIONS, activeContract, fmvCeiling, pcsaSeason, returning, eligibilityLeft, eligibilityYears, revenueCap, FOOTBALL_SHARE, LAB_AREAS, LAB_SLOTS, REDSHIRT_GAMES, autoDepth, prepEdge, records, securityLabel, type DefLine, type Game, type GameDetail, type PlayerSeason, type TeamSeason } from "@cfb/core";
 import { SCHEMES, schemeLayout, schemeRating, type RatedPlayer, type Scheme } from "@cfb/core";
 import { LEAGUE } from "@cfb/engine";
 import { ALL_BOWLS, NY6, PCSA_CAP, realConferences, tieInsFor } from "@cfb/core";
@@ -220,14 +220,14 @@ export function startServer(opts: ServerOptions, port: number): Server {
         const t = S.teamById.get(team);
         if (!t) return { team_id: null };
         const starters = new Set(Object.values(S.depthChart(team)).map((ids) => ids[0]).filter((x) => x != null));
-        const pcsa = !!s.settings.pcsa;
+        const pcsa = S.lawOn(), money_law = pcsaSeason(s.settings.pcsa, s.year), hard_cap = S.hardCap(s.year);
         const players = S.roster(team).map((pl) => ({ pid: pl.id, name: `${pl.first} ${pl.last}`.trim(), pos: pl.pos, class: pl.class, years: pl.years, ovr: pl.ovr,
           value: S.value(pl.id), contract: activeContract(s.contracts?.[pl.id], s.year), nil: s.nil?.[pl.id] ?? null, morale: s.player_morale?.[pl.id] ?? 0, eligibility: eligibilityLeft(pl), starter: starters.has(pl.id),
           gp: s.player_stats?.[pl.id]?.gp ?? 0, returning: S.returningHere(pl), ceiling: fmvCeiling(S.value(pl.id), pcsa),
           ...(team === s.user_team_id ? { demand: S.contractDemand(pl.id), offer: s.contract_offers?.[pl.id] ?? null } : {}) }));
         const conference = S.teams.filter((x) => x.level === "fbs" && x.conference === t.conference).map((x) => ({ team_id: x.id, ...S.rosterPool(x.id)! })).filter((x) => x.total != null)
           .sort((a, b) => b.signed - a.signed);
-        return { team_id: team, year: s.year, cap: revenueCap(s.year), football_share: FOOTBALL_SHARE, pcsa, pool: S.rosterPool(team),
+        return { team_id: team, year: s.year, cap: revenueCap(s.year), football_share: FOOTBALL_SHARE, pcsa: money_law, hard_cap, ceiling: hard_cap ? S.footballCeiling(s.year) : null, pool: S.rosterPool(team),
           mine: team === s.user_team_id, players, conference, mood: team === s.user_team_id ? s.team_mood?.[team] ?? null : null };
       }
       case route === "collective": {
@@ -236,7 +236,7 @@ export function startServer(opts: ServerOptions, port: number): Server {
         const c = s.collectives?.[team];
         if (!c) return { team_id: null };
         const deals = S.roster(team).filter((pl) => s.nil?.[pl.id]).map((pl) => ({ pid: pl.id, name: `${pl.first} ${pl.last}`.trim(), pos: pl.pos, ovr: pl.ovr,
-          value: S.value(pl.id), ceiling: fmvCeiling(S.value(pl.id), !!s.settings.pcsa), revenue_share: activeContract(s.contracts?.[pl.id], s.year)?.amount ?? 0, deal: s.nil![pl.id] }))
+          value: S.value(pl.id), ceiling: fmvCeiling(S.value(pl.id), S.lawOn()), revenue_share: activeContract(s.contracts?.[pl.id], s.year)?.amount ?? 0, deal: s.nil![pl.id] }))
           .sort((a, b) => b.deal.amount - a.deal.amount);
         const conference = S.teams.filter((x) => x.level === "fbs" && x.conference === S.teamById.get(team)!.conference && s.collectives?.[x.id])
           .map((x) => ({ team_id: x.id, base: s.collectives![x.id].base, spent: S.roster(x.id).reduce((a, pl) => a + (s.nil?.[pl.id]?.amount ?? 0), 0) }))
@@ -549,7 +549,7 @@ export function startServer(opts: ServerOptions, port: number): Server {
           career: (lg.db.prepare("SELECT year, team_id, data FROM player_seasons WHERE pid = ? ORDER BY year").all(pl.id) as { year: number; team_id: number; data: string }[])
             .map((r) => ({ ...(JSON.parse(r.data) as PlayerSeason), year: r.year, team_id: r.team_id })),
           awards: (s.awards ?? []).filter((a) => a.pid === pl.id),
-          redshirt: s.redshirts?.includes(pl.id) ?? false, redshirt_games: REDSHIRT_GAMES, eligibility: eligibilityYears(pl.years, !!s.settings.pcsa),
+          redshirt: s.redshirts?.includes(pl.id) ?? false, redshirt_games: REDSHIRT_GAMES, eligibility: eligibilityYears(pl.years, S.lawOn()),
           // Your staff's read on your own players (development so far, traits, his plan).
           staff: pl.team_id === s.user_team_id ? (() => {
             const t = S.staffView(pl.team_id)?.players.find((x) => x.pid === pl.id), r = S.developmentReport(pl.team_id), d = r.players.find((x) => x.pid === pl.id);
@@ -590,7 +590,7 @@ export function startServer(opts: ServerOptions, port: number): Server {
         const st = lg.season.state;
         return { conferences: lg.season.conferences(), tie_ins: st.tie_ins, champs: st.conf_champs, year: st.year, mode: st.settings.realignment ?? "market",
           commissioner: !!st.settings.commissioner, can_edit: lg.season.canEditConferences(), deals: st.realign?.deals ?? {},
-          pending: st.realign?.pending ?? [], history: st.realign?.history ?? [], pcsa: !!st.settings.pcsa };
+          pending: st.realign?.pending ?? [], history: st.realign?.history ?? [], pcsa: S.lawOn() };
       }
       case route === "polls": return s.polls.map((x) => ({ ...x, ranks: x.ranks.slice(0, 25) }));
       case route === "news": {

@@ -2,19 +2,21 @@
  * The M3 portal gates: play a dynasty with no user team through each winter's portal and check it against
  * the January 2026 portal (scripts/portal-real.ts; docs/portal.md).
  *
- *   npx tsx packages/core/scripts/portal-gates.ts [winters (default 1)] [league seed]
+ *   npx tsx packages/core/scripts/portal-gates.ts [winters (default 1)] [league seed] [--pcsa=enacted|start|off] [--no-cap]
  */
 import { loadSeed, Season } from "../src/index.ts";
 
 const winters = Number(process.argv[2] || 1), leagueSeed = Number(process.argv[3] || 7);
-const pcsa = process.argv.includes("--pcsa");
+// The Protect College Sports Act: on its real timeline unless asked (--pcsa alone means in force from the start).
+const flag = process.argv.find((a) => a.startsWith("--pcsa"));
+const pcsa = flag == null ? "enacted" : flag.includes("=") ? flag.split("=")[1] : "start";
 const seed = loadSeed();
 const P4 = new Set(["SEC", "Big Ten", "ACC", "Big 12"]);
 const team = new Map(seed.teams.map((t) => [t.id, t]));
 const tier = (id: number | undefined) => { const t = id == null ? undefined : team.get(id); return !t ? "none" : t.level !== "fbs" ? "fcs" : P4.has(t.conference) || t.school === "Notre Dame" ? "p4" : "g5"; };
 const pct = (a: number, b: number) => +(100 * a / Math.max(1, b)).toFixed(1);
 
-let season = Season.create(seed, { seed: leagueSeed, settings: { keep_pbp: "none", pcsa } as never });
+let season = Season.create(seed, { seed: leagueSeed, settings: { keep_pbp: "none", pcsa, collective_cap: !process.argv.includes("--no-cap") } as never });
 for (let n = 1; n <= winters; n++) {
   const t0 = Date.now();
   // Rosters as they stood before the portal (for entry rates by year and tier).

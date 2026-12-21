@@ -64,12 +64,13 @@ export function PayrollScreen({ tid }: { tid?: number }) {
             {data.pcsa && <tr><td>Retention fund (players who've completed a season here)</td><td className="num">{money(pool.retention)}</td></tr>}
             <tr><td>Collective (what boosters have raised)</td><td className="num">{money(pool.collective)}</td></tr>
             <tr><td><b>Roster budget</b></td><td className="num"><b>{money(pool.total)}</b></td></tr>
+            {data.hard_cap && data.ceiling != null && <tr><td className="muted">Most any football roster can be paid (the Act counts collective money toward the cap)</td><td className="num muted">{money(data.ceiling)}</td></tr>}
             <tr><td>Signed</td><td className="num">{money(pool.signed)}</td></tr>
             <tr><td>Left to spend</td><td className={"num " + (pool.room < 0 ? "loss" : "")}>{money(pool.room)}</td></tr>
             <tr><td className="muted">Players' market value (all {data.players.length})</td><td className="num muted">{money(data.players.reduce((a, p) => a + p.value, 0))}</td></tr>
           </tbody></table> : <p className="muted">This school has no roster budget.</p>}
           {data.mood && <p className="small">Locker room: pay and playing time are worth {data.mood.off >= 0 ? "+" : ""}{data.mood.off.toFixed(1)} points a game on offense and {data.mood.def >= 0 ? "+" : ""}{data.mood.def.toFixed(1)} on defense, against an average team.</p>}
-          <p className="small muted">Your athletic director decides how much of the school's {money(data.cap)} revenue-share cap goes to football, and your collective raises NIL money on top
+          <p className="small muted">Your athletic director decides how much of the school's {money(data.cap)} revenue-share cap goes to football, and your collective raises NIL money {data.hard_cap ? "up to the cap" : "on top"}{" "}
             (donors give more after wins beyond expectations). It's one pool and you decide who gets it: a deal is paid from revenue share first{data.pcsa ? ", then the retention fund," : ""} then the collective,
             whose part only gets stopped by the fair-market-value review if it's egregious. A player's value is what the national market pays a player like him.
             Each week players weigh their pay against teammates and their playing time against their worth: an underpaid starter, a benched star or a backup paid like a starter costs chemistry.</p>

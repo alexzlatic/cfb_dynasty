@@ -9,10 +9,11 @@ ratings boost.
 Two kinds of money reach players, and you spend both as **one roster pool**.
 
 - **Revenue share (the athletic department's).** The school pays players directly under a cap for all
-  sports: $20.5M in 2025-26, $21.5M in 2026-27, then 4% a year. Your AD decides how much goes to football
+  sports: $20.5M in 2025-26, $21.58M in 2026-27 (the College Sports Commission's figure), then 4% a year (the Act writes it into law, about $21.6M, and makes it permanent). Your AD decides how much goes to football
   (about 75% at power schools; schools whose whole roster budget is smaller give less, like Boston
   College; other schools give a share that grows with prestige).
-- **Collective NIL (the boosters').** Your collective raises money on top. Donors give more after wins
+- **Collective NIL (the boosters').** Your collective raises money on top (up to the cap from 2028 under the
+  Protect College Sports Act). Donors give more after wins
   beyond expectations and less after losses.
 - **Your pool.** Revenue share plus the collective's money is your roster budget, and you decide who gets
   it (`sign_contract`: dollars a year, seasons up to his eligibility; 0 ends his deal). A deal is paid
@@ -27,21 +28,44 @@ Two kinds of money reach players, and you spend both as **one roster pool**.
   scaled 0.8 for 2025 and +4% a year after 2026. The collective is that budget less football's revenue
   share. Group of Five collectives are estimated (a million or two).
 
-## Protect College Sports Act (setting)
+## Protect College Sports Act
 
-The Senate passed the Act (S. 4668) 77-22 on September 28, 2026; it is waiting on the House. Turn it on in
-Settings (`pcsa`) before the season's first game; switching re-signs every roster.
+Congress passed the Act (S. 4668) in December 2026: the House amended it 218-205 on December 15 and the
+Senate agreed 71-27 on December 20. It awaits the president's signature; the game takes it as in force on
+January 1, 2027. Settings (`pcsa`, `law.ts`): **as enacted** (the default) phases it in on the law's dates,
+**from the start** puts every rule in force on the league's first day, **off** keeps House settlement rules.
+It can change only before a season's first game, and switching re-signs every roster. Older leagues keep what
+they had (on means from the start).
 
-- **Retention fund:** each school may pay up to $22.5M a year above the cap to players who have completed a
-  season there (football gets 75%, as of the cap). A school funds it with booster money that used to go
-  through its collective (up to 60% of it), so the total roster budget barely moves but more of it is
-  the school's, and only returning players can get it: players who have completed a season at the school
-  (not transfers who just arrived).
-- **Tighter fair-market value:** NIL deals must pay what a business would pay him, so the review's
-  ceiling drops to two and a half times his value plus $250K.
-- **Transfers and eligibility:** one free transfer (a second costs a season) and five seasons in five
-  years; see [portal.md](portal.md). The ban on head coaches leaving mid-season comes with career moves
-  (M4); the 20-team conference cap and 5% agent fee cap don't affect play.
+- **Retention fund (from the 2028 season):** the House amendment moved the Act's cap rules to January 1, 2028
+  (the House Rules Committee text as reported; ESPN read the fund as immediate, and Alex chose 2028), so the
+  2027 season still runs on House settlement money. Each school may pay up to $22.5M a year above the cap to players
+  who have completed a season there (football gets 75%, as of the cap). A school funds it with booster money
+  that used to go through its collective (up to 60% of it), so the total roster budget barely moves but more
+  of it is the school's, and only returning players can get it: players who have completed a season at the
+  school (not transfers who just arrived). The Act also reserves $5M for non-revenue sports, which doesn't
+  reach football.
+- **Tighter fair-market value (from January 2027):** NIL deals with boosters and collectives need a business
+  purpose at a market price, so the review's ceiling drops to two and a half times his value plus $250K.
+- **Collective money counts toward the cap (from the 2028 season):** the Act's associated-entity rule (its
+  anti-circumvention rules start January 1, 2028). A football roster's whole budget, revenue share, retention
+  fund and collective together, is capped at football's share of the cap and the retention fund (75% of
+  $21.58M + $22.5M = $33.1M in 2026 dollars; $34.4M in 2028). It's still one pool you spend however you like;
+  the collective can only fill what's left under the ceiling. With every rule on, the 18 programs that spend
+  more than that today (Ohio State, Oregon and Texas at $50M+) drop to the ceiling, FBS roster spending falls
+  about 8% (power schools $1.80B to $1.65B) and the Group of Five doesn't change. Untick "Collective money
+  counts toward the cap" to keep the collective on top, as before.
+- **Transfers and eligibility (from January 2027):** one free transfer (a second costs a season, unless his
+  coach left or he's a graduate transfer) and five seasons in five years; see [portal.md](portal.md).
+- **Coaches:** no head-coaching duties at a new school until both seasons are over, and capped buyouts in new
+  contracts; see [staff.md](staff.md). Conferences: at most 22 schools ([conferences.md](conferences.md)).
+- **No effect on play:** the 5% cap on agents' endorsement fees, the 20% cap on international players (July
+  2029), medical coverage and the injury fund, the ban on cutting scholarships for performance or injury
+  (the game never does), NIL disclosure, the January 8 title-game target ("to the extent practicable"; the
+  playoff calendar keeps its dates), joint TV deals (they need 75% of FBS schools), the age-24 eligibility
+  cap (five-in-five already ends careers around then), no NIL pay to recruits before they sign (recruits' NIL
+  deals in the game pay only once they enroll), agents' one-year wait before soliciting NIL offers, and the
+  buyout cap on a coach who leaves early (the game charges only schools that fire).
 
 A player's **value** (`playerValue` in `money.ts`) is what the national market pays a player like him in a
 year, revenue share and NIL together. It depends on position and overall rating, with a soft ceiling (a
