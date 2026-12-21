@@ -191,3 +191,30 @@ describe("contract offers", () => {
     expect(mail.some((m) => m.subject.includes("turns down") && m.urgent)).toBe(true);
   }, 60_000);
 });
+
+describe("portal needs and fit", () => {
+  it("lists a school's needs biggest first, and a loaded room doesn't shop for upgrades", () => {
+    const seed = loadSeed();
+    const season = Season.create(seed, { seed: 7, settings: { keep_pbp: "none" } as never });
+    
+    for (const t of season.teams.filter((x) => x.level === "fbs").slice(0, 40)) {
+      const rows = Object.entries(season.needsOf(t.id)).map(([pos, n]) => ({ ...n!, spec: ["K", "P", "LS"].includes(pos) ? 1 : 0 }));
+      for (let i = 1; i < rows.length; i++) {
+        const a = rows[i - 1], b = rows[i];
+        expect(Number(a.starter) > Number(b.starter) || (a.starter === b.starter && (a.spec < b.spec || (a.spec === b.spec && a.gap <= b.gap)))).toBe(true);
+      }
+      for (const n of rows) if (!n.starter && n.gap >= 3) expect(n.spots).toBeGreaterThan(0);
+    }
+  });
+
+  it("reads a player's scheme fit at any school from his ratings (none for specialists)", () => {
+    const seed = loadSeed();
+    const season = Season.create(seed, { seed: 7, settings: { keep_pbp: "none" } as never });
+    const fbs = season.teams.filter((x) => x.level === "fbs");
+    const qb = season.roster(fbs[0].id).find((p) => p.pos === "QB")!, k = season.roster(fbs[0].id).find((p) => p.pos === "K")!;
+    const fits = fbs.slice(0, 30).map((t) => season.fitAt(qb, t.id));
+    for (const f of fits) expect(Math.abs(f)).toBeLessThanOrEqual(1);
+    expect(new Set(fits).size).toBeGreaterThan(1);
+    expect(season.fitAt(k, fbs[1].id)).toBe(0);
+  });
+});

@@ -74,9 +74,9 @@ export const STAY_W = { money: 2.0, playing: 1.6, development: 0.6, fit: 0.35, w
  * Calibrated to the January 2026 portal (scripts/portal-real.ts): 16% of first-year power-conference
  * players entered, 28% of second- and third-year players, 21% of fourth-year players.
  */
-export const FRICTION = [0.3, -0.62, -0.05, 0.58, 0.95];
+export const FRICTION = [-0.3, -1.22, -0.65, -0.02, 0.35];
 /** Group of Five and FCS players enter a little less (18% against 22%): fewer places to go up to. */
-export const TIER_FRICTION = [0, 1.3, 1.3];
+export const TIER_FRICTION = [0, 1.3, 1.8];
 /** A player with nowhere better to play (little chance to start at the level he'd land at) mostly stays put. */
 export const NOWHERE = 0.8;
 /** Dropping a level (the exposure, the life and the money of a power program) holds players back, per level. */

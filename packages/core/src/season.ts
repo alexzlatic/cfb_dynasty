@@ -2,7 +2,7 @@ import { GameSim, Rng, type TeamRatings } from "@cfb/engine";
 import { compileTeam, lineup, type DepthChart } from "./compiler.ts";
 import { DEFENSE_FIELD, GameDay, OFFENSE_FIELD, type DefLine, type SideSetup } from "./gameday.ts";
 import {
-  LAB_SLOTS, POINTS_PER_UNIT, applyHidden, devFocus, devPhase, hiddenPlayer, hiddenTeam, labGain, labWork, progress, unitOf, type DevPhase, type DevTrack, type HiddenTeam, type LabArea, type LabPlan, type TeamContext, type Unit,
+  LAB_SLOTS, POINTS_PER_UNIT, applyHidden, devFocus, devPhase, FIT_FROM_RATINGS, hiddenPlayer, hiddenTeam, labGain, labWork, progress, unitOf, type DevPhase, type DevTrack, type HiddenTeam, type LabArea, type LabPlan, type TeamContext, type Unit,
 } from "./hidden.ts";
 import { Caller, applyClock, type ClockEvent, type UserCall } from "./calls.ts";
 import { DEFAULT_PLAN, DEFAULT_PRACTICE, PRACTICE_DAYS, PRACTICE_INJURY, addPractice, emptyPrep, freshness, planRatings, prepEdge, type GamePlan, type PracticePlan, type Prep } from "./plan.ts";
@@ -271,7 +271,19 @@ export function injuryOutlook(days: number): string {
 type TierStats = { ratio: number; bar: Record<Pos, number>; win: number }[];
 /** A team's next season as players see it: each returning player's rank at his position, this year's starter bar and room counts. */
 interface NextYear { tier: 0 | 1 | 2; rank: Map<number, number>; bar: Partial<Record<Pos, number>>; count: Partial<Record<Pos, number>>; os: Partial<Record<Pos, number[]>>; ratio: number; win: number; prestige: number; signees: Partial<Record<Pos, number>>; transfers_in: Partial<Record<Pos, number>>; budget: number }
-interface Need { spots: number; starter: boolean; floor: number }
+interface Need { spots: number; starter: boolean; floor: number; /** The returning starters' average against the bar to start (below 0: a hole). */ gap: number }
+/** What portal bids pay against the going rate on rosters at the level he'd land at: a player reads the market as it is. */
+const PORTAL_MARKET = 0.7;
+/** How far past its own price a school with a starting job open goes toward a transfer's ask. */
+const STRETCH = 1.35;
+/** Days in the portal before his old school puts its offer to stay back on the table. */
+const RETURN_DAYS = 14;
+/** ...unless an offer he holds comes within this share of it. */
+const RETURN_SHORT = 0.6;
+/** What going back to the school he left costs a portal player's view of its offer (real portals: about 3% of entrants withdraw, 2024-26). */
+const RETURN_PENALTY = 2.5;
+/** Starters this far above the bar to start: the room is strong and the school doesn't shop for upgrades there. */
+const UPGRADE_GAP = 3;
 /** Schools stop bidding on a player holding this many offers. */
 const CROWD = 10;
 /** The share of FBS players who'd stop playing rather than drop to FCS (the January 2026 portal: 15% of power and 30% of Group of Five entrants found no school). */
@@ -3389,6 +3401,25 @@ export class Season {
     return this.portalCache;
   }
 
+  private fitAtCache: { year: number; m: Map<string, number> } = { year: -1, m: new Map() };
+  /**
+   * How a player's ratings fit a school's schemes, in SDs (about -1 to 1; 0 for specialists): what a school
+   * scouting him, and the player himself, can expect. His fit at his own school is known better (stayFit).
+   */
+  fitAt(p: RatedPlayer, teamId: number): number {
+    const u = unitOf(p.pos), sc = this.allSchemes()[teamId];
+    if (!u || !sc) return 0;
+    if (this.fitAtCache.year !== this.state.year) this.fitAtCache = { year: this.state.year, m: new Map() };
+    const scheme = u === "off" ? sc.off : sc.def, k = `${p.id}:${scheme}`;
+    let f = this.fitAtCache.m.get(k);
+    if (f == null) { f = Math.max(-1, Math.min(1, FIT_FROM_RATINGS * fitSD(p, schemeRating(p, scheme)))); this.fitAtCache.m.set(k, f); }
+    return f;
+  }
+  /** His scheme fit where he plays now (his ratings and what the staff has seen of him), as the stay-or-go score weighs it. */
+  private stayFit(p: RatedPlayer): number {
+    return Math.max(-1.5, Math.min(1.5, this.hiddenOf(p).fit));
+  }
+
   /** Players who won't be back next season whatever happens: out of eligibility, or declared for the draft. */
   private leavingSet(): Set<number> {
     const s = this.state;
@@ -3430,10 +3461,10 @@ export class Season {
       ? homeTerm(miles({ lat: p.home.lat, lon: p.home.lon }, { lat: t.venue.lat, lon: t.venue.lon }), p.home.state === t.venue.state) : homeTerm(250, false);
     const frozen = s.recruiting?.frozen?.year === s.year ? s.recruiting.frozen.schools[t.id] : undefined;
     return {
-      value, pay, ratio_away: away.ratio, demand: 1 + 0.4 * Math.max(0, Math.min(1, (o - away.bar[p.pos]) / 8)),
+      value, pay, ratio_away: away.ratio * PORTAL_MARKET, demand: 1 + 0.4 * Math.max(0, Math.min(1, (o - away.bar[p.pos]) / 8)),
       start_here, start_away: best.start,
       dev_here: frozen?.development ?? (devRate(this.facilityGrades(t.id)) - 1) * 5,
-      fit: Math.max(-1.5, Math.min(1.5, this.hiddenOf(p).fit)),
+      fit: this.stayFit(p),
       win_here: winTerm(me.prestige, me.win, me.tier === 0, q), win_away: winTerm(best.tier === 0 ? 70 : best.tier === 1 ? 40 : 25, 0.55, best.tier === 0, q),
       home_here: home, home_away: homeTerm(250, false),
       morale: s.player_morale?.[p.id] ?? 0, years: p.years, tier: me.tier, tier_away: best.tier,
@@ -3849,24 +3880,38 @@ export class Season {
    */
   needsOf(teamId: number): Partial<Record<Pos, Need>> {
     const nx = this.portalBasis().next.get(teamId);
-    const out: Partial<Record<Pos, Need>> = {};
-    if (!nx) return out;
+    if (!nx) return {};
     const tiers = this.portalBasis().tiers;
+    const rows: { pos: Pos; need: Need }[] = [];
     for (const pos of POSITIONS) {
-      const os = nx.os[pos] ?? [], bar = nx.bar[pos] ?? tiers[nx.tier].bar[pos];
+      // The bar to start: this year's starters here, but never below what starts at this level (a school
+      // whose starters were weak still wants better, not just as good as the ones leaving).
+      const os = nx.os[pos] ?? [], own = nx.bar[pos] ?? tiers[nx.tier].bar[pos], bar = Math.max(own, tiers[nx.tier].bar[pos]);
       const have = os.length + (nx.signees[pos] ?? 0);
       // Returning players good enough to start at this level.
       const startersBack = os.filter((o) => o >= bar - 3).length;
       // A full roster's share at the position (a healthy room scaled up to the roster limit, less a few spots for walk-ons).
       const spots = Math.max(0, Math.round(ROOM[pos] * FULL_ROOM - have));
       const starter = startersBack < STARTERS[pos];
-      // The two-deep's weakest returning player: anyone clearly better is an upgrade.
+      // How the returning starters stack up against the bar (an empty job counts as a big hole).
+      let top = 0;
+      for (let i = 0; i < STARTERS[pos]; i++) top += os[i] ?? bar - 15;
+      const gap = Math.round(top / STARTERS[pos] - bar);
+      // The two-deep's weakest returning player: anyone clearly better is an upgrade, but only where the
+      // starters aren't already well above the bar (a loaded room doesn't shop).
       const depth = os[Math.min(os.length, 2 * STARTERS[pos]) - 1] ?? 0;
-      const upgrade = pos === "K" || pos === "P" || pos === "LS" ? 0 : Math.max(0, (nx.tier === 0 ? STARTERS[pos] : Math.ceil(STARTERS[pos] / 2)) - (nx.transfers_in[pos] ?? 0));
-      const floor = starter ? bar - 3 : spots > 0 ? Math.min(bar - 7, depth) : Math.max(bar - 8, depth);
-      if (spots > 0 || starter || upgrade > 0) out[pos] = { spots: Math.max(spots, starter ? 1 : 0, upgrade > 0 ? 1 : 0), starter, floor: Math.round(floor) };
+      const upgrade = pos === "K" || pos === "P" || pos === "LS" || gap >= UPGRADE_GAP ? 0
+        : Math.max(0, (nx.tier === 0 ? STARTERS[pos] : Math.ceil(STARTERS[pos] / 2)) - (nx.transfers_in[pos] ?? 0));
+      // (A newcomer only has to beat what this school can attract: its own starters' level.)
+      const floor = starter ? own - 3 : spots > 0 ? Math.min(own - 7, depth) : Math.max(own - 8, depth);
+      if (spots > 0 || starter || upgrade > 0) rows.push({ pos, need: { spots: Math.max(spots, starter ? 1 : 0, upgrade > 0 ? 1 : 0), starter, floor: Math.round(floor), gap } });
     }
-    return out;
+    // Biggest needs first: open starting jobs, then the weakest rooms.
+    // (Kickers, punters and snappers come after the rest of the starting jobs: cheap to fill, and no hole at
+    // one of them outweighs one in the lineup.)
+    const spec = (p: Pos) => (p === "K" || p === "P" || p === "LS" ? 1 : 0);
+    rows.sort((a, b) => Number(b.need.starter) - Number(a.need.starter) || spec(a.pos) - spec(b.pos) || a.need.gap - b.need.gap || POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos));
+    return Object.fromEntries(rows.map((r) => [r.pos, r.need]));
   }
 
   /** Each day of the window: AI schools make offers to fill their needs, and players with offers commit. */
@@ -3876,16 +3921,19 @@ export class Season {
     const open = pt.entries.filter((e) => e.status === "open" && e.entered <= date);
     if (!open.length) return;
     const { tiers, next } = this.portalBasis();
-    const byPos = new Map<Pos, PortalEntry[]>();
-    for (const e of open) { const p = this.playerById.get(e.pid)!; const g = byPos.get(p.pos) ?? []; g.push(e); byPos.set(p.pos, g); }
+    const byPos = new Map<Pos, PortalEntry[]>(), mineOpen = new Map<number, PortalEntry[]>();
+    for (const e of open) {
+      const p = this.playerById.get(e.pid)!; const g = byPos.get(p.pos) ?? []; g.push(e); byPos.set(p.pos, g);
+      const m = mineOpen.get(e.from) ?? []; m.push(e); mineOpen.set(e.from, m);
+    }
     // What each school has out in offers (by position) and has spent on commits.
-    const pending = new Map<number, Map<Pos, number>>(), spent = new Map<number, number>();
+    const pending = new Map<number, Map<Pos, number[]>>(), spent = new Map<number, number>();
     for (const e of pt.entries) for (const o of e.offers) {
       if (e.status === "open") {
-        const m = pending.get(o.team_id) ?? new Map<Pos, number>(), pos = this.playerById.get(e.pid)!.pos;
-        m.set(pos, (m.get(pos) ?? 0) + 1); pending.set(o.team_id, m);
+        const m = pending.get(o.team_id) ?? new Map<Pos, number[]>(), pos = this.playerById.get(e.pid)!.pos;
+        m.set(pos, [...(m.get(pos) ?? []), o.amount]); pending.set(o.team_id, m);
       }
-      if (e.status === "open" || e.to === o.team_id) spent.set(o.team_id, (spent.get(o.team_id) ?? 0) + o.amount);
+      if (e.to === o.team_id) spent.set(o.team_id, (spent.get(o.team_id) ?? 0) + o.amount);
     }
     // AI schools: offers to the best fits for what they still need, from what's left of next season's money for transfers.
     for (const t of this.teams) {
@@ -3894,22 +3942,43 @@ export class Season {
       if (!nx) continue;
       const style = styleOf(this.seed.styles, t.id), mix = STYLE_MIX[style];
       // (Out of money, a school can still offer a scholarship to players with no market value.)
-      let left = Math.max(0, this.transferShare(t) * nx.budget - (spent.get(t.id) ?? 0));
-      for (const [pos, need] of Object.entries(this.needsOf(t.id)) as [Pos, Need][]) {
-        let want = Math.min(4, 2 * need.spots) - (pending.get(t.id)?.get(pos) ?? 0);
+      // Offers out hold money only for the spots they'd fill: a school offers more players than it has
+      // spots (not all of them come), so the rest are backups that don't tie up the budget.
+      const needs = this.needsOf(t.id);
+      let held = 0;
+      for (const [pos, xs] of pending.get(t.id) ?? []) held += [...xs].sort((a, b) => b - a).slice(0, Math.max(1, needs[pos]?.spots ?? 0)).reduce((a, b) => a + b, 0);
+      let left = Math.max(0, this.transferShare(t) * nx.budget - (spent.get(t.id) ?? 0) - held);
+      // Its own entrants who'd still start here and whom the market has let down (two weeks in, no offer
+      // close to what staying paid): the school's offer to stay goes back on the table, so a few come back.
+      for (const e of mineOpen.get(t.id) ?? []) {
+        if (daysBetween(e.entered, date) < RETURN_DAYS || e.offers.some((o) => o.team_id === t.id) || e.reasons[0] === "Released") continue;
+        const p = this.playerById.get(e.pid)!, o = ovrNext(p), room = nx.os[p.pos] ?? [];
+        if ((room[STARTERS[p.pos] - 1] ?? 0) > o) continue;
+        const stay = this.nextPay(p) * mix.retain;
+        if (e.offers.some((x) => x.amount >= RETURN_SHORT * stay)) continue;
+        const amount = roundPay(Math.min(left, stay));
+        if (amount <= 0 && this.value(p.id) > 0) continue;
+        e.offers.push({ team_id: t.id, amount, years: 1, date });
+        left -= amount;
+      }
+      // Biggest needs first (needsOf's order), so the money goes where the roster is thinnest.
+      for (const [pos, need] of Object.entries(needs) as [Pos, Need][]) {
+        let want = Math.min(4, 2 * need.spots) - (pending.get(t.id)?.get(pos)?.length ?? 0);
         if (want <= 0) continue;
-        const bar = nx.bar[pos] ?? 60;
+        const bar = Math.max(nx.bar[pos] ?? 60, tiers[nx.tier].bar[pos]);
         // (A player with a crowd of offers is a long shot: schools look elsewhere.)
         const cands = (byPos.get(pos) ?? []).filter((e) => e.from !== t.id && e.offers.length < CROWD && !e.offers.some((o) => o.team_id === t.id))
           .map((e) => ({ e, p: this.playerById.get(e.pid)! })).map((x) => ({ ...x, o: ovrNext(x.p) }))
           // Someone who'd start, or add real depth; not a player far above what the school can attract.
           .filter((x) => x.o >= need.floor && x.o <= bar + (nx.prestige >= 70 ? 40 : nx.tier === 0 ? 12 : nx.tier === 1 ? 5 : 4))
-          .map((x) => ({ ...x, sv: schoolValue({ value: Math.max(10_000, playerValue({ pos, ovr: x.o, stars: x.p.stars, years: x.p.years + 1 })), need: need.starter ? 1.4 : 1, fit: 0, style, source: "transfer", years: x.p.years + 1 }) / (1 + 0.3 * x.e.offers.length) + 1000 * hashGauss(t.id, x.e.pid, s.year) }))
+          .map((x) => ({ ...x, sv: schoolValue({ value: Math.max(10_000, playerValue({ pos, ovr: x.o, stars: x.p.stars, years: x.p.years + 1 })), need: need.starter ? 1.4 : 1, fit: this.fitAt(x.p, t.id), style, source: "transfer", years: x.p.years + 1 }) / (1 + 0.3 * x.e.offers.length) + 1000 * hashGauss(t.id, x.e.pid, s.year) }))
           .sort((a, b2) => b2.sv - a.sv || a.e.pid - b2.e.pid);
         for (const c of cands) {
           if (want <= 0) break;
           const value = playerValue({ pos, ovr: c.o, stars: c.p.stars, years: c.p.years + 1 });
-          const amount = roundPay(Math.min(left, value * Math.max(0.15, nx.ratio) * mix.transfers * (need.starter ? 1.15 : 0.9)));
+          // A starting job: the school goes part of the way to his ask when its own price is short of it.
+          const base = value * Math.max(0.15, nx.ratio) * mix.transfers * (need.starter ? 1.15 : 0.9);
+          const amount = roundPay(Math.min(left, need.starter ? Math.max(base, Math.min(c.e.ask, STRETCH * base)) : base));
           if (value > 0 && amount < 0.25 * value * nx.ratio) continue;
           c.e.offers.push({ team_id: t.id, amount, years: 1, date });
           left -= amount;
@@ -3946,10 +4015,11 @@ export class Season {
       const home = p.home.lat != null && p.home.lon != null && t.venue?.lat != null && t.venue?.lon != null ? miles({ lat: p.home.lat, lon: p.home.lon }, { lat: t.venue.lat, lon: t.venue.lon }) : 400;
       const offer: SchoolOffer = {
         team_id: t.id, prestige: nx.prestige, power: nx.tier === 0, win_pct: nx.win, miles: home, home_state: p.home.state != null && p.home.state === t.venue?.state,
-        money: off.amount, start_chance: start, development: (devRate(this.facilityGrades(t.id)) - 1) * 5, fit: 0, chemistry: 0,
+        money: off.amount, start_chance: start, development: (devRate(this.facilityGrades(t.id)) - 1) * 5, fit: t.id === e.from ? this.stayFit(p) : this.fitAt(p, t.id), chemistry: 0,
         current: t.id === e.from, morale: s.player_morale?.[p.id] ?? 0,
       };
-      const pitch = t.id === s.user_team_id ? 0.25 * Math.min(4, e.pitches ?? 0) : 0;
+      // (Going back to the school he chose to leave is a step back: most only do it if nothing else works out.)
+      const pitch = (t.id === s.user_team_id ? 0.25 * Math.min(4, e.pitches ?? 0) : 0) - (t.id === e.from ? RETURN_PENALTY : 0);
       return { team_id: t.id, score: offerScore(offer, { value, quality: q, persona: w }) + pitch + 0.5 * hashGauss(s.seed, p.id, t.id, 13) };
     });
   }
@@ -4052,6 +4122,8 @@ export class Season {
         pitched_today: (e as PortalEntry & { pitched?: string }).pitched === s.date,
         /** His stats this season (the season he's leaving). */
         stats: s.player_stats?.[e.pid] ?? null,
+        /** How his ratings fit your schemes (about -1 to 1). */
+        fit: me != null && unitOf(p.pos) ? Math.round(this.fitAt(p, me) * 100) / 100 : null,
       };
   }
 

@@ -96,8 +96,11 @@ export interface PortalRow {
   offers_list: { team_id: number; amount: number | null; years: number; date: string }[]; pitched_today: boolean;
   /** His stats in the season he's leaving. */
   stats: PlayerSeason | null;
+  /** How his ratings fit your schemes, about -1 to 1 (null without a team; 0 for specialists). */
+  fit: number | null;
 }
-export interface PortalNeed { spots: number; starter: boolean; floor: number }
+/** One position you need (the portal lists them biggest first); gap: your returning starters against the bar to start. */
+export interface PortalNeed { spots: number; starter: boolean; floor: number; gap: number }
 export interface PortalData { year: number | null; open: boolean; window: string | null; entries: PortalRow[]; needs: Record<string, PortalNeed>; budget: NextBudget | null; offered: number; pitches_left: number }
 
 export interface Fortune { fans: number; donors: number; ad: number }
