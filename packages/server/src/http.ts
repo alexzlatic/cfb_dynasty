@@ -132,6 +132,33 @@ export function startServer(opts: ServerOptions, port: number): Server {
           agenda: agenda(S),
         };
       }
+      case route === "home": {
+        // The dashboard's modules for your school: team, recruiting, money, stats and your conference race.
+        const me = s.user_team_id;
+        if (me == null) return null;
+        const t = S.team(me);
+        const conf = lg.standings().find((c) => c.conference === t.conference);
+        const rec = conf?.rows.find((r) => r.team_id === me) ?? null;
+        const injured = S.injured(me).filter((i) => i.starter).map((i) => ({ pid: i.pid, name: i.name, pos: i.pos, type: i.type, back: i.back }));
+        const st = s.recruiting, cls = s.year + 1;
+        const commits = st ? st.prospects.filter((p) => p.cls === cls && p.commit?.team === me).sort((a, b) => (b.svc?.r ?? 0) - (a.svc?.r ?? 0)) : [];
+        const ranks = st ? S.classRankings(cls) : [];
+        const recruiting = st ? {
+          cls, commits: commits.length, signed: commits.filter((p) => p.commit!.signed).length, board: (st.user.board ?? []).length, auto: !!st.user.auto,
+          rank: (() => { const i = ranks.findIndex((r) => r.team_id === me); return i >= 0 ? i + 1 : null; })(),
+          top: commits.slice(0, 5).map((p) => ({ pid: p.id, name: `${p.first} ${p.last}`.trim(), pos: p.pos, stars: p.svc ? starsOf(p.svc.r) : 0, signed: p.commit!.signed })),
+        } : null;
+        const b = S.budget(me);
+        const money = { pool: S.rosterPool(me), surplus: b?.surplus ?? null };
+        const LEAD = [["pass_yds", "Passing"], ["rush_yds", "Rushing"], ["rec_yds", "Receiving"], ["tkl", "Tackles"], ["sacks", "Sacks"]] as const;
+        const mine = S.roster(me).map((pl) => ({ pl, st: s.player_stats?.[pl.id] })).filter((x) => x.st);
+        const leaders = LEAD.map(([k, label]) => {
+          const top = mine.filter((x) => (x.st![k] ?? 0) > 0).sort((a, b) => (b.st![k] ?? 0) - (a.st![k] ?? 0))[0];
+          return top ? { key: k, label, pid: top.pl.id, name: `${top.pl.first} ${top.pl.last}`.trim(), pos: top.pl.pos, value: top.st![k] ?? 0 } : null;
+        }).filter(Boolean);
+        return { team: { record: rec, rank: S.rankOf(me), injured }, recruiting, money, stats: { leaders, team: s.team_stats?.[me] ? { gp: s.team_stats[me].gp, pf: s.team_stats[me].pf, pa: s.team_stats[me].pa } : null },
+          league: conf ? { conference: conf.conference, rows: conf.rows } : null };
+      }
       case route === "career": {
         const byId = new Map(s.games.map((g) => [g.id, g]));
         const u = S.userCoach(), co = s.coaching;
