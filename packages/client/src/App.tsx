@@ -141,7 +141,7 @@ function Shell({ id, screen, arg, sub, ctx, state, teams, busy, setBusy, toast, 
   setBusy: (b: boolean) => void; toast: string | null; setToast: (t: string | null) => void;
 }) {
   const my = state.user_team_id != null ? teams.get(state.user_team_id) : undefined;
-  const bg = my?.color ?? "#1d2733", fg = onColor(bg), alt = my?.alt_color ?? "#c9a227";
+  const bg = my?.color ?? "#2774ae", fg = onColor(bg), alt = my?.alt_color ?? "#c9a227";
   // Your school's colors run through the whole game (accents, headings, highlights).
   useEffect(() => {
     const r = document.documentElement.style;
@@ -154,19 +154,26 @@ function Shell({ id, screen, arg, sub, ctx, state, teams, busy, setBusy, toast, 
     setBusy(false);
   };
 
+  const next = state.my_next_game, myId = my?.id ?? null;
+  const opp = next && myId != null ? teams.get(next.home_id === myId ? next.away_id : next.home_id) : undefined;
+  const oppRank = opp ? ctx.rank(opp.id) : null;
   return (
     <Ctx.Provider value={ctx}>
-      <header className="topbar" style={{ background: bg, color: fg, borderBottomColor: my?.alt_color ?? "#000" }}>
+      <div className="app">
+      <Nav id={id} screen={screen} arg={arg} my={myId} myTeam={my} gameday={next?.date === state.date} unread={state.inbox_unread ?? 0} todo={state.agenda?.now.map((x) => x.to) ?? []} />
+      <div className="appmain">
+      <header className="topbar">
         <span className="histnav">
-          <button title="Back (Alt+Left)" onClick={() => history.back()}>‹</button>
-          <button title="Forward (Alt+Right)" onClick={() => history.forward()}>›</button>
+          <button title="Back (Alt+Left)" aria-label="Back" onClick={() => history.back()}>‹</button>
+          <button title="Forward (Alt+Right)" aria-label="Forward" onClick={() => history.forward()}>›</button>
         </span>
-        <a href="#/" className="brand" style={{ color: fg }}>CFB Dynasty</a>
-        {my && <a className="myteam" href={`#/l/${id}/team/${my.id}`} style={{ color: fg }}><Logo team={my} size={34} /> {my.school} {my.mascot}</a>}
-        <div className="today"><div className="date">{fmtDate(state.date, true)}</div><div className="small">{state.name}</div></div>
+        {my ? <a className="myteam" href={`#/l/${id}/team/${my.id}`}>{my.school} {my.mascot}</a> : <a className="myteam" href="#/">CFB Dynasty</a>}
+        <div className="status mono">{state.year} · {fmtDate(state.date).toUpperCase()} · {state.name}</div>
+        {next && opp && <a className="nextchip mono" href={next.date === state.date ? `#/l/${id}/live` : `#/l/${id}/game/${next.id}`}>
+          {next.date === state.date ? "GAME DAY" : "NEXT"}: {next.home_id === myId ? "vs" : "@"} {oppRank ? `#${oppRank} ` : ""}{opp.abbr ?? opp.school} · {fmtDate(next.date).split(", ")[1].toUpperCase()}</a>}
         <SimControls busy={busy} done={state.done} year={state.year} onSim={sim} date={state.date} />
       </header>
-      <Nav id={id} screen={screen} arg={arg} my={my?.id ?? null} gameday={state.my_next_game?.date === state.date} unread={state.inbox_unread ?? 0} todo={state.agenda?.now.map((x) => x.to) ?? []} />
+      <Pages id={id} screen={screen} arg={arg} my={myId} gameday={next?.date === state.date} unread={state.inbox_unread ?? 0} todo={state.agenda?.now.map((x) => x.to) ?? []} />
       <main className="page">
         {screen === "home" && <Home />}
         {screen === "calendar" && <CalendarScreen />}
@@ -206,30 +213,54 @@ function Shell({ id, screen, arg, sub, ctx, state, teams, busy, setBusy, toast, 
         {screen === "coaches" && <CoachesScreen />}
         {screen === "coach" && arg && <CoachPage key={arg} cid={Number(arg)} />}
       </main>
+      </div>
+      </div>
       {toast && <div className="toast" onClick={() => setToast(null)}>{toast}</div>}
     </Ctx.Provider>
   );
 }
 
-/** The two-level menu: sections across the top, the open section's pages underneath. */
-function Nav({ id, screen, arg, my, gameday, unread, todo }: { id: string; screen: string; arg?: string; my: number | null; gameday: boolean; unread: number; todo: string[] }) {
-  const cur = sectionOf(screen, arg, my);
+interface NavProps { id: string; screen: string; arg?: string; my: number | null; gameday: boolean; unread: number; todo: string[] }
+function navHelpers({ id, screen, my, gameday, todo }: NavProps) {
   // Pages with something on this time of year's agenda get a dot, and so do their sections.
   const want = new Set(todo.map((to) => `#/l/${id}/${to}`));
   const due = (p: NavPage) => want.has(p.href(id, my));
   const visible = (p: NavPage) => (!p.mine || my != null) && (p.label !== "Game day" || gameday || screen === "live");
-  const sec = NAV.find((x) => x.key === cur)!;
+  return { due, visible };
+}
+
+/** The sections, down the left rail. */
+function Nav(props: NavProps & { myTeam?: Team }) {
+  const { id, screen, arg, my, gameday, unread, myTeam } = props;
+  const cur = sectionOf(screen, arg, my);
+  const { due, visible } = navHelpers(props);
   return (
-    <nav className="nav">
-      <div className="sections">
-        {NAV.filter((x) => x.pages.some(visible)).map((x) => {
-          const first = x.pages.find(visible)!;
-          return <a key={x.key} href={first.href(id, my)} className={x.key === cur ? "on" : ""}>{x.label}{(x.key === "team" && gameday) || (x.key !== cur && x.pages.some((p) => visible(p) && due(p))) ? <span className="dot" title={x.key === "team" && gameday ? "Game day" : "Something here needs you"} /> : null}{x.key === "home" && my != null && unread > 0 && <span className="badge" title="Unread messages">{unread}</span>}</a>;
-        })}
-      </div>
-      <div className="pages">
-        {sec.pages.filter(visible).map((p) => <a key={p.label} href={p.href(id, my)} className={(p.on(screen, arg, my) ? "on" : "") + (p.label === "Game day" ? " gameday" : "")}>{p.label}{p.label === "Inbox" && unread > 0 && <span className="badge">{unread}</span>}{due(p) && <span className="dot" title="Needs you now" />}</a>)}
-      </div>
+    <nav className="rail" aria-label="Sections">
+      <a className="raillogo" href={myTeam ? `#/l/${id}/team/${myTeam.id}` : "#/"} title={myTeam ? myTeam.school : "CFB Dynasty"} style={myTeam ? { background: myTeam.color ?? undefined } : undefined}>
+        {myTeam ? <Logo team={myTeam} size={30} /> : "CFB"}
+      </a>
+      {NAV.filter((x) => x.pages.some(visible)).map((x) => {
+        const first = x.pages.find(visible)!;
+        const dot = (x.key === "team" && gameday) || (x.key !== cur && x.pages.some((p) => visible(p) && due(p)));
+        return <a key={x.key} href={first.href(id, my)} className={x.key === cur ? "on" : ""}>
+          {x.label}
+          {dot ? <span className="dot" title={x.key === "team" && gameday ? "Game day" : "Something here needs you"} /> : null}
+          {x.key === "home" && my != null && unread > 0 && <span className="badge" title="Unread messages">{unread}</span>}
+        </a>;
+      })}
+      <a className="railhome" href="#/" title="All leagues">Leagues</a>
+    </nav>
+  );
+}
+
+/** The open section's pages, as tabs under the top bar. */
+function Pages(props: NavProps) {
+  const { id, screen, arg, my, unread } = props;
+  const { due, visible } = navHelpers(props);
+  const sec = NAV.find((x) => x.key === sectionOf(screen, arg, my))!;
+  return (
+    <nav className="pages" aria-label="Pages">
+      {sec.pages.filter(visible).map((p) => <a key={p.label} href={p.href(id, my)} className={(p.on(screen, arg, my) ? "on" : "") + (p.label === "Game day" ? " gameday" : "")}>{p.label}{p.label === "Inbox" && unread > 0 && <span className="badge">{unread}</span>}{due(p) && <span className="dot" title="Needs you now" />}</a>)}
     </nav>
   );
 }
@@ -246,14 +277,14 @@ function SimControls({ busy, done, year, onSim, date }: { busy: boolean; done: b
   );
   return (
     <div className="sim">
-      <button disabled={busy} onClick={() => onSim("day")}>Sim 1 day</button>
-      <button disabled={busy} onClick={() => onSim("next_event")}>To next event</button>
-      <button disabled={busy} onClick={() => onSim("my_next_game")}>To my next game</button>
+      <button disabled={busy} onClick={() => onSim("day")}>+1 day</button>
+            <button disabled={busy} onClick={() => onSim("my_next_game")}>To my game</button>
       <span className="simdate">
         <input type="date" value={to} min={date} onChange={(e) => setTo(e.target.value)} />
-        <button disabled={busy || !to} onClick={() => onSim("date", { date: to })}>Sim to date</button>
+        <button disabled={busy || !to} onClick={() => onSim("date", { date: to })}>Go</button>
       </span>
       <button disabled={busy} onClick={() => confirm("Sim to the end of the season?") && onSim("end_of_season")}>End of season</button>
+      <button className="primary" disabled={busy} onClick={() => onSim("next_event")}>Sim to next event</button>
       {busy && <span className="spinner" />}
     </div>
   );
