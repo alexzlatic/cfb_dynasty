@@ -3,6 +3,7 @@ import type { Pos, RatedPlayer } from "./players.ts";
 import type { DefLine, InGameInjury } from "./gameday.ts";
 import type { DriveRecord, PlayRecord, TeamBox, TeamRatings } from "@cfb/engine";
 import type { ISODate } from "./dates.ts";
+import type { PcsaMode } from "./law.ts";
 import type { RecruitSeed } from "./recruiting.ts";
 
 export type Level = "fbs" | "fcs";
@@ -130,13 +131,13 @@ export interface Settings {
   /** How often players get hurt: 1 = real football, 0 = never. */
   injuries: number;
   /**
-   * Play under the Protect College Sports Act (passed by the Senate in September 2026, awaiting the House):
-   * a retention fund above the revenue-share cap for players who have completed a season at the school,
-   * paid from booster money that used to go through collectives, and a tighter fair-market-value test for
-   * NIL deals, one free transfer (a second costs a season) and five seasons in five years. Its coaching
-   * rule arrives with career moves.
+   * The Protect College Sports Act (law.ts): "enacted" puts its rules in force on their real dates (the Act
+   * from January 2027, collective money counting toward the cap from the 2028 season), "start" from the
+   * league's first day, "off" never. Older leagues stored true or false.
    */
-  pcsa: boolean;
+  pcsa: PcsaMode | boolean;
+  /** Under the Act, collective money counts toward the cap (its associated-entity rule). Off keeps the collective on top. */
+  collective_cap: boolean;
   /** How conferences change between seasons (chosen when a league starts; see realign.ts). */
   realignment: "market" | "promotion" | "fixed";
   /** Lets you rewrite the conferences in the offseason, before a season's first game. */
@@ -146,7 +147,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   playoff: { format: "playoff", teams: 12, auto_bids: 5, byes: 4, campus_first_round: true },
   conf_title_games: true, home_field_points: 2.5, poll_bias: 1, poll_noise: 1,
-  stop_on: ["season_end"], keep_pbp: "mine_and_ranked", injuries: 1, pcsa: false,
+  stop_on: ["season_end"], keep_pbp: "mine_and_ranked", injuries: 1, pcsa: "enacted", collective_cap: true,
   realignment: "market", commissioner: false,
 };
 

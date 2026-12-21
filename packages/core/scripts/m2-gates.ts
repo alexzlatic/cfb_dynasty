@@ -3,7 +3,7 @@
  * budget all season, the biggest spenders, fair-market-value cuts rare and at the top of the market, and
  * what an unhappy locker room costs. Speed is in `npm run check:m1` (full seasons with money on).
  *
- *   npm run check:m2 -- [seasons=3] [pcsa]
+ *   npm run check:m2 -- [seasons=3] [enacted|start|off (the Protect College Sports Act; default enacted)]
  */
 import { readFileSync } from "node:fs";
 import { loadSeed, mixSeed, Season } from "../src/index.ts";
@@ -17,7 +17,7 @@ const REAL_TOP = [...ATHLETIC].sort((a, b) => b[1][0] + b[1][1] - a[1][0] - a[1]
 const CONF_AVG: Record<string, number> = { SEC: 35.5e6, "Big Ten": 29e6, ACC: 23e6, "Big 12": 20e6 };
 const seed = loadSeed();
 const seasons = Number(process.argv[2] || 3);
-const pcsa = process.argv[3] === "pcsa";
+const pcsa = process.argv[3] === "pcsa" ? "start" : process.argv[3] || "enacted";
 let inRange = 0, ranged = 0;
 const confSpend = new Map<string, number[]>();
 const rows: [string, string, string, boolean][] = [];

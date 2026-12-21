@@ -2,6 +2,7 @@ import { Rng } from "@cfb/engine";
 import { mixSeed } from "./hash.ts";
 import { addDays, type ISODate } from "./dates.ts";
 import { hashGauss } from "./recruiting.ts";
+import { BASE_SALARY_SHARE } from "./law.ts";
 import { reputation } from "./career.ts";
 import { coachSkills, SKILLS, type Skill, type StaffMember } from "./staff.ts";
 import { FRONT_SHARE, OFFENSE_SHARE, type DefScheme, type OffScheme, type TeamSchemes } from "./schemes.ts";
@@ -66,6 +67,8 @@ export interface CoachRec {
   entered?: number;
   /** Retired or out of coaching. */
   gone?: boolean;
+  /** His contract was signed under the Protect College Sports Act at a power school: its buyout is capped at a year's base salary. */
+  capped?: boolean;
   /** You. */
   user?: boolean;
   source: "real" | "researched" | "generated" | "pool" | "new" | "you";
@@ -96,6 +99,11 @@ export interface CoachingState {
   offers: JobOffer[];
   /** Every move this league has seen, oldest first. */
   moves: CoachMove[];
+  /**
+   * Head coaches hired away while a team is still playing (the Protect College Sports Act): he finishes the
+   * season where he is and takes over once neither school has a game left.
+   */
+  pending?: { coach: number; team_id: number; agreed: ISODate }[];
 }
 
 /** What a school's job is worth to a coach: its standing, a power program's money and exposure. */
@@ -129,8 +137,15 @@ export function salaryFor(role: Role, job: Job, rep: number): number {
 
 /** How long a school signs a new hire for. */
 export const contractYears = (role: Role) => (role === "HC" ? 5 : role === "STC" ? 2 : 3);
-/** What a school owes a coach it lets go: most of what's left on his deal. */
-export const buyout = (c: CoachRec, year: number) => round10k(0.7 * c.salary * Math.max(0, c.through - year));
+/**
+ * What a school owes a coach it lets go: most of what's left on his deal. A deal signed under the Protect
+ * College Sports Act at a power school (over $80M in athletics revenue) owes at most his average annual base
+ * salary, a small part of what he's paid (`BASE_SALARY_SHARE`).
+ */
+export const buyout = (c: CoachRec, year: number) => {
+  const owed = round10k(0.7 * c.salary * Math.max(0, c.through - year));
+  return c.capped ? Math.min(owed, round10k(BASE_SALARY_SHARE * c.salary)) : owed;
+};
 
 /** A head coach's chance of being let go after a season (fired, pushed out, retired or left for the NFL). */
 export function letGoChance(x: { wp: number; exp: number; prev: number; tenure: number; power: boolean }): number {
@@ -355,6 +370,10 @@ export interface MarketCtx {
   news: (headline: string, body: string, teamIds: number[], kind?: string) => void;
   /** A one-time cost to a school's football budget. */
   charge: (teamId: number, amount: number, label: string) => void;
+  /** The Protect College Sports Act is in force (mid-season coaching rule, capped buyouts). */
+  law?: boolean;
+  /** A school still has a game to play this season (a title game, a bowl, the playoff). */
+  busy?: (teamId: number) => boolean;
 }
 
 const roleWord = (r: Role) => (r === "HC" ? "head coach" : r === "OC" ? "offensive coordinator" : r === "DC" ? "defensive coordinator" : "special teams coordinator");
@@ -413,6 +432,7 @@ export function hire(st: CoachingState, ctx: MarketCtx, c: CoachRec, teamId: num
   c.since = opts.since ?? ctx.year + 1;
   c.salary = salaryFor(role, job, c.rep);
   c.through = c.since + contractYears(role) - 1;
+  c.capped = !!ctx.law && job.level === "p4";
   st.moves.push({ date: ctx.date, coach: c.id, name: coachName(c), kind: "hired", team_id: teamId, role, from });
   if (!opts.quiet) {
     const was = from.team_id != null ? `${roleWord(from.role!)} at ${fromJob!.school}` : c.prior || c.seasons.some((s) => s.role === "HC") ? "a former head coach" : c.source === "new" ? "a first-time coordinator" : "out of coaching";
@@ -494,8 +514,20 @@ export interface DayResult { offers: JobOffer[]; hires: number }
 export function marketDay(st: CoachingState, ctx: MarketCtx, opts: { userCoach: CoachRec | null; close: boolean }): DayResult {
   const out: DayResult = { offers: [], hires: 0 };
   const { date, year, seed } = ctx;
+  const busy = (tid: number | null) => !!ctx.law && tid != null && !!ctx.busy?.(tid);
+  // Hires that waited on a season: once neither school plays again, he takes over.
+  for (const x of [...(st.pending ?? [])]) {
+    const c = st.coaches.find((k) => k.id === x.coach);
+    if (!c || busy(c.team_id) || busy(x.team_id)) continue;
+    st.pending = st.pending!.filter((y) => y !== x);
+    c.moved = undefined;
+    hire(st, ctx, c, x.team_id, "HC", { quiet: true });
+    out.hires++;
+  }
   for (const o of st.offers) {
     if (o.status !== "open" || o.expires > date) continue;
+    // Under the Act you can't take another job until your season is over: the offer waits for you.
+    if (opts.userCoach && busy(opts.userCoach.team_id)) { o.expires = addDays(date, 3); continue; }
     o.status = "expired";
     const op = st.openings.find((x) => x.team_id === o.team_id && x.role === "HC");
     if (op) { op.offered = false; op.declined = true; }
@@ -518,6 +550,15 @@ export function marketDay(st: CoachingState, ctx: MarketCtx, opts: { userCoach: 
       continue;
     }
     if (pick.coach.source === "new" && pick.coach.entered == null) pick.coach.entered = year;
+    if (o.role === "HC" && pick.coach.team_id != null && (busy(pick.coach.team_id) || busy(o.team_id))) {
+      // The Act: he can't do a head coach's job at his new school while either team is still playing.
+      const c = pick.coach, fromJob = ctx.jobs.get(c.team_id!)!;
+      (st.pending ??= []).push({ coach: c.id, team_id: o.team_id, agreed: date });
+      c.moved = year;
+      o.offered = true;
+      ctx.news(`${job.school} hires ${coachName(c)} as head coach`, `${coachName(c)} finishes the season at ${fromJob.school} first: under the Protect College Sports Act he can't work for ${job.school} until its season and his are over.`, [o.team_id, fromJob.team_id], "coaching");
+      continue;
+    }
     hire(st, ctx, pick.coach, o.team_id, o.role);
     out.hires++;
   }
@@ -542,7 +583,7 @@ export function marketDay(st: CoachingState, ctx: MarketCtx, opts: { userCoach: 
       c.entered = year;
       hire(st, ctx, c, o.team_id, o.role, { quiet: true });
     }
-    if (!st.offers.some((o) => o.status === "open")) st.open = false;
+    if (!st.offers.some((o) => o.status === "open") && !st.pending?.length) st.open = false;
   }
   return out;
 }

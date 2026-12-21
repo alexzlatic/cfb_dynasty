@@ -156,7 +156,7 @@ export function Conferences() {
       {data.can_edit && !edit && <p><button onClick={() => setEdit({ conferences: structuredClone(data.conferences), tie_ins: structuredClone(data.tie_ins) })}>Edit conferences</button></p>}
       {edit && <>
         <p><button className="primary" onClick={save}>Save conferences</button> <button onClick={() => setEdit(null)}>Cancel</button> {err && <span className="warn">{err}</span>}</p>
-        <ConferenceEditor teams={[...byId.values()]} value={edit} onChange={setEdit} bowls={Object.keys(data.tie_ins).map((name) => ({ name, ny6: NY6.has(name) }))} cap={data.pcsa ? 20 : 24} />
+        <ConferenceEditor teams={[...byId.values()]} value={edit} onChange={setEdit} bowls={Object.keys(data.tie_ins).map((name) => ({ name, ny6: NY6.has(name) }))} cap={data.pcsa ? 22 : 24} />
       </>}
       {!edit && <>
         {moves.length > 0 && <section className="panel">

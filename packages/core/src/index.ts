@@ -1,6 +1,7 @@
 export * from "./types.ts";
 export * from "./dates.ts";
 export * from "./hash.ts";
+export * from "./law.ts";
 export * from "./calendar.ts";
 export * from "./ranking.ts";
 export * from "./season.ts";

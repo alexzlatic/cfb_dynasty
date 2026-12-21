@@ -40,6 +40,7 @@ import { AREAS, budgetFor, crowd, facilitiesFor, projectCost, type Charge, type 
 import { FINANCING, SCOPES, bondPayment, effectSummary, effectiveGrades, facilityEffects, overrun, payments as projectPayments, projectOption, type Financing, type Scope } from "./facilities.ts";
 import { NEUTRAL, budgetClass, nextFortune, postseasonPayout, type FinanceYear, type Fortune, type SeasonOutcome } from "./fortunes.ts";
 import { FOCUS_MAX, RESERVE, collectiveBase, fmvCeiling, review, spend, type CollectiveState, type NilDeal, type NilTarget } from "./collective.ts";
+import { hardCapSeason, pcsaMode, pcsaOn, pcsaSeason, transferCostsSeason } from "./law.ts";
 import { FOOTBALL_SHARE, RETENTION_FUND, activeContract, dealAmount, revenueCap, aiContracts, eligibilityLeft, footballPool, playerValue, returning, rosterBudgetYear, type Contract } from "./money.ts";
 import { AP_PANEL, COMMITTEE_PANEL, bcsStandings, runPoll, type PanelMemory, type PanelSpec } from "./polls.ts";
 import { bracketOrder, mainRounds, openingPairs, slotCount, validatePlayoff } from "./playoff.ts";
@@ -399,7 +400,7 @@ export class Season {
     const confs = setup?.conferences ?? realConferences(seed.teams, seed.schedule);
     let schedule = seed.schedule;
     if (setup) {
-      const bad = validateSetup(setup, seed.teams, { pcsa: !!opts.settings?.pcsa, playoff_teams: (opts.settings?.playoff?.format ?? "playoff") === "playoff" ? opts.settings?.playoff?.teams ?? DEFAULT_SETTINGS.playoff.teams : 0 });
+      const bad = validateSetup(setup, seed.teams, { pcsa: pcsaMode(opts.settings?.pcsa ?? DEFAULT_SETTINGS.pcsa) !== "off", playoff_teams: (opts.settings?.playoff?.format ?? "playoff") === "playoff" ? opts.settings?.playoff?.teams ?? DEFAULT_SETTINGS.playoff.teams : 0 });
       if (bad) throw new Error(bad);
       schedule = conferenceSchedule(seed.schedule, seed.teams, placeTeams(seed.teams, confs), confs, opts.seed >>> 0, seed.season, 8_000_001);
       seed = { ...seed, schedule };
@@ -468,15 +469,17 @@ export class Season {
     }
     const declared = s.declared ? new Set(s.declared) : undefined;
     // The portal: committed transfers move, entrants with no school leave college football.
-    const transfers = new Map<number, number>(), gone = new Set<number>(), lostSeason = new Set<number>();
+    const transfers = new Map<number, number>(), gone = new Set<number>(), lostSeason = new Set<number>(), exempt = new Set<number>();
     for (const e of s.portal?.year === y ? s.portal.entries : []) {
       if (e.status === "committed" && e.to != null && e.to !== e.from) {
         transfers.set(e.pid, e.to);
-        if (s.settings.pcsa && (s.moves?.[e.pid] ?? 0) >= 1) lostSeason.add(e.pid);
+        if (this.transferCosts(e.pid)) lostSeason.add(e.pid);
+        // A transfer the Act lets him make for free (his coach left, a graduate transfer) doesn't use up his free one.
+        else if (this.lawOn() && this.transferExempt(e.pid)) exempt.add(e.pid);
       } else if (e.status !== "committed") gone.add(e.pid);
     }
     const turn = rollRosters({ seed: s.seed, year: y, teams: this.teams, players, model, next_player_id: nextId, growth, gp, incoming, declared,
-      transfers, gone, lostSeason, fiveYears: !!s.settings.pcsa, anchor,
+      transfers, gone, lostSeason, fiveYears: this.lawOn(), anchor,
       rate: (tid) => devRate(this.facilityGrades(tid)) * devSkillRate(staffSkill(this.staff(tid), "development")) });
     const opening = s.events.find((e) => e.type === "dynasty_start")?.date ?? this.seed.start_date;
     // Conferences for next season (moves, folds, new deals), and conference schedules for any that changed.
@@ -523,7 +526,7 @@ export class Season {
         .filter((e) => e.ovr >= 66),
       draft: null, draft_history: s.draft_history,
       // Transfers and where everyone arrived (the Act's one free transfer, the retention fund); promises made for this season.
-      moves: { ...s.moves, ...Object.fromEntries([...transfers.keys()].map((pid) => [pid, (s.moves?.[pid] ?? 0) + 1])) },
+      moves: { ...s.moves, ...Object.fromEntries([...transfers.keys()].filter((pid) => !exempt.has(pid)).map((pid) => [pid, (s.moves?.[pid] ?? 0) + 1])) },
       arrived: Object.fromEntries([...Object.entries(s.arrived ?? {}).filter(([pid]) => kept.has(Number(pid))),
         ...[...transfers.keys()].map((pid) => [String(pid), ny] as const), ...Object.values(incoming).flat().map((p) => [String(p.id), ny] as const)]),
       promises: Object.fromEntries(Object.entries(s.promises ?? {}).filter(([, x]) => x.year === ny)),
@@ -719,7 +722,7 @@ export class Season {
     if (!b || !inputs) return null;
     const y = s.year, now = this.fortune(teamId), f = this.projectedFortune(teamId);
     const sum = (o: Record<string, number>) => Object.values(o).reduce((a, x) => a + x, 0);
-    const pcsaRet = (yr: number) => (s.settings.pcsa ? Math.round(Math.min(RETENTION_FUND * FOOTBALL_SHARE, 0.6 * this.boosters(t) / now.donors * f.donors * Math.pow(1.04, yr - y))) : 0);
+    const pcsaRet = (yr: number) => Math.round(this.rosterMoney(yr, this.boosters(t) / now.donors * f.donors * Math.pow(1.04, yr - y), 0).retention);
     const future = Array.from({ length: ahead }, (_, i) => y + 1 + i).map((yr) => {
       const k = Math.pow(1.04, yr - y - 1);
       const ticketsNow = b.revenue.tickets * (inputs.attendance > 0 ? Math.min(inputs.capacity, inputs.attendance / now.fans * f.fans) / inputs.attendance : 1);
@@ -814,7 +817,7 @@ export class Season {
     }
     const out = realign({
       year: s.year, conferences: s.conferences!, teams: this.teams, state: st, score: this.mediaScores(),
-      solo: (t) => SCHOOL_MEDIA[t.school] ?? 2_000_000, mode: s.settings.realignment ?? "market", pcsa: !!s.settings.pcsa, seed: s.seed, form,
+      solo: (t) => SCHOOL_MEDIA[t.school] ?? 2_000_000, mode: s.settings.realignment ?? "market", pcsa: this.lawOn(), seed: s.seed, form,
     });
     const key = (cs: ConferenceDef[]) => JSON.stringify(cs.map((c) => [c.name, [...c.members].sort((a, b) => a - b), c.conf_games]).sort());
     return { conferences: out.conferences, tie_ins: tieInsFor(out.conferences, s.tie_ins), state: out.state, news: out.news, changed: key(out.conferences) !== key(s.conferences!) };
@@ -833,9 +836,9 @@ export class Season {
     const s = this.state;
     if (!s.settings.commissioner) throw new Error("turn on commissioner mode to edit conferences");
     if (!this.canEditConferences()) throw new Error("conferences can only change before the season's first game");
-    const bad = validateSetup(setup, this.seed.teams, { pcsa: !!s.settings.pcsa, playoff_teams: s.settings.playoff.format === "playoff" ? s.settings.playoff.teams : 0 });
+    const bad = validateSetup(setup, this.seed.teams, { pcsa: this.lawOn(), playoff_teams: s.settings.playoff.format === "playoff" ? s.settings.playoff.teams : 0 });
     if (bad) throw new Error(bad);
-    const cap = capFor(!!s.settings.pcsa);
+    const cap = capFor(this.lawOn());
     const over = setup.conferences.find((c) => c.tier !== "independent" && c.members.length > cap);
     if (over) throw new Error(`${over.name} is over the ${cap}-school limit`);
     const before = this.teams;
@@ -916,8 +919,9 @@ export class Season {
       s.events = sortEvents([...s.events.filter((e) => !POST.has(e.type) || e.status === "done"),
         ...postseasonEvents(s.year, next.playoff).filter((e) => e.date >= s.date)]);
     }
-    const pcsa = !!next.pcsa !== !!s.settings.pcsa;
+    const pcsa = pcsaMode(next.pcsa) !== pcsaMode(s.settings.pcsa) || (next.collective_cap ?? true) !== (s.settings.collective_cap ?? true);
     if (pcsa && s.games.some((g) => g.status === "final")) throw new Error("the Protect College Sports Act rules can only change before the season's first game");
+    next.pcsa = pcsaMode(next.pcsa);
     s.settings = next;
     if (pcsa) {
       // New rules, new budgets: every athletic department and collective signs its roster again.
@@ -1086,7 +1090,21 @@ export class Season {
       seed: s.seed, year: s.year, date, jobs: this.jobs(), names: this.namePools(), userTeam: s.user_team_id,
       news: (h, b, ids, kind = "coaching") => { const n = this.news(date, kind, h, b, ids); rep?.news.push(n); },
       charge: (team_id, amount, label) => { (s.charges ??= []).push({ team_id, year: s.year, label, amount }); },
+      law: this.lawOn(date), busy: (tid) => this.stillPlaying(tid),
     };
+  }
+
+  /** A team still has a game to play this season: one on the schedule, a playoff it's still alive in, or (before the bowls are picked) a likely bowl. */
+  stillPlaying(teamId: number): boolean {
+    const s = this.state;
+    if (s.games.some((g) => g.status !== "final" && (g.home_id === teamId || g.away_id === teamId))) return true;
+    const p = s.playoff;
+    if (p && s.champion == null && (p.alive ?? p.field).some((x) => x.team_id === teamId)) return true;
+    if (!s.games.some((g) => g.kind === "bowl") && s.date < `${s.year}-12-15`) {
+      const won = s.games.filter((g) => g.status === "final" && (g.home_id === teamId || g.away_id === teamId) && this.winner(g).team_id === teamId).length;
+      return won >= 6;
+    }
+    return false;
   }
 
   /** Fill an opening at once with the best coach available (outside the carousel, and for the school you left). */
@@ -1195,6 +1213,7 @@ export class Season {
     }
     const ctx = this.marketCtx(s.date, null);
     const old = u.team_id, newJob = this.jobs().get(teamId)!;
+    if (old != null && ctx.law && this.stillPlaying(old)) throw new Error(`under the Protect College Sports Act you can't take over ${newJob.school} until your season is over; the offer waits for you`);
     o.status = "accepted";
     for (const x of co.offers) if (x.status === "open") { x.status = "declined"; const p = co.openings.find((y) => y.team_id === x.team_id && y.role === "HC"); if (p) { p.offered = false; p.declined = true; } }
     if (old != null) {
@@ -1292,6 +1311,34 @@ export class Season {
     return Math.round(Math.min(revenueCap(year) * FOOTBALL_SHARE, base * ad) / 10_000) * 10_000;
   }
 
+  /** The Act's rules are in force today (or on `date`). */
+  lawOn(date: ISODate = this.state.date): boolean {
+    return pcsaOn(this.state.settings.pcsa, date);
+  }
+
+  /** Collective money counts toward the cap in the season that starts in `year`. */
+  hardCap(year: number): boolean {
+    return hardCapSeason(this.state.settings.pcsa, year, this.state.settings.collective_cap ?? true);
+  }
+
+  /** The most a football roster can be paid in `year` once collective money counts toward the cap: football's share of the cap and the retention fund. */
+  footballCeiling(year: number): number {
+    return Math.round(FOOTBALL_SHARE * (revenueCap(year) + RETENTION_FUND));
+  }
+
+  /**
+   * How a year's booster money reaches the roster: under the Act a retention fund the school runs (up to
+   * football's share of $22.5M, funded with up to 60% of what used to go through the collective), the rest
+   * through the collective; once collective money counts toward the cap (2028 on), only what fits under
+   * football's ceiling with `pool` (the AD's revenue share) and the retention fund.
+   */
+  private rosterMoney(year: number, boosters: number, pool: number): { retention: number; collective: number } {
+    const retention = pcsaSeason(this.state.settings.pcsa, year) ? Math.min(RETENTION_FUND * FOOTBALL_SHARE, 0.6 * boosters) : 0;
+    let collective = Math.max(0, boosters - retention);
+    if (this.hardCap(year)) collective = Math.min(collective, Math.max(0, this.footballCeiling(year) - pool - retention));
+    return { retention, collective };
+  }
+
   /**
    * Every school's football revenue-share budget, and the contracts its athletic department has signed.
    * Under the Protect College Sports Act the athletic department also runs a retention fund, paid for with
@@ -1306,7 +1353,7 @@ export class Season {
       const pool = this.adPool(t, s.year);
       if (!pool) continue;
       s.pools[t.id] = pool;
-      const ret = s.settings.pcsa ? Math.round(Math.min(RETENTION_FUND * FOOTBALL_SHARE, 0.6 * this.boosters(t)) / 10_000) * 10_000 : 0;
+      const ret = Math.round(this.rosterMoney(s.year, this.boosters(t), pool).retention / 10_000) * 10_000;
       if (ret) s.retention[t.id] = ret;
       Object.assign(s.contracts, aiContracts(this.roster(t.id), pool, s.year, ret, (p) => this.returningHere(p)));
     }
@@ -1378,7 +1425,7 @@ export class Season {
     const nilRoom = (c?.reserve ?? 0) + curNil;
     const fromBase = Math.min(amount, baseRoom), fromRet = Math.min(amount - fromBase, retRoom), fromNil = amount - fromBase - fromRet;
     if (fromNil > nilRoom) throw new Error(`that is over your roster budget: ${k(baseRoom + retRoom + nilRoom)} left for him`);
-    const top = fmvCeiling(this.value(pid), !!s.settings.pcsa);
+    const top = fmvCeiling(this.value(pid), this.lawOn());
     if (fromNil > top) throw new Error(`the fair-market-value review would cut his NIL deal to ${k(top)}: offer at most ${k(fromBase + fromRet + top)}`);
     if (fromBase + fromRet > 0 || years > 1) contracts[pid] = { amount: fromBase + fromRet, years, start: s.year, ...(fromRet ? { retention: fromRet } : {}), ...(years > 1 ? { locked: true, total: amount } : {}) };
     else delete contracts[pid];
@@ -1462,6 +1509,29 @@ export class Season {
     s.contract_offers = Object.keys(offers).length ? offers : undefined;
   }
 
+  /**
+   * A transfer now would cost him a season under the Act: he has already used his free one, and no exception
+   * applies (his head coach left this winter, or he's a graduate transfer).
+   */
+  transferCosts(pid: number): boolean {
+    const s = this.state, p = this.playerById.get(pid);
+    return transferCostsSeason({ on: this.lawOn(), moves: s.moves?.[pid] ?? 0, years: p?.years ?? 0, coachLeft: this.coachLeft(pid) });
+  }
+
+  /** The Act lets him transfer without using his free transfer: his head coach left this winter, or he's a graduate transfer. */
+  private transferExempt(pid: number): boolean {
+    const p = this.playerById.get(pid);
+    return this.coachLeft(pid) || (p?.years ?? 0) >= 3;
+  }
+
+  /** His school's head coach left (fired, resigned, retired or hired away) since the season ended. */
+  private coachLeft(pid: number): boolean {
+    const s = this.state, p = this.playerById.get(pid), co = s.coaching;
+    if (!p || !co) return false;
+    const since = `${s.year}-11-01`;
+    return co.moves.some((m) => m.date >= since && ((m.role === "HC" && m.team_id === p.team_id) || (m.from?.role === "HC" && m.from.team_id === p.team_id)));
+  }
+
   /** He has completed a season at his school (the retention fund can pay him): not a freshman, not a first-year transfer. */
   returningHere(p: RatedPlayer): boolean {
     return returning(p) && this.state.arrived?.[p.id] !== this.state.year;
@@ -1485,7 +1555,7 @@ export class Season {
       const d = deals[p.id];
       const fromBase = Math.min(d.amount, base); base -= fromBase;
       const fromRet = this.returningHere(p) ? Math.min(d.amount - fromBase, ret) : 0; ret -= fromRet;
-      const fromNil = Math.min(d.amount - fromBase - fromRet, c?.reserve ?? 0, fmvCeiling(this.value(p.id), !!s.settings.pcsa));
+      const fromNil = Math.min(d.amount - fromBase - fromRet, c?.reserve ?? 0, fmvCeiling(this.value(p.id), this.lawOn()));
       const years = Math.max(1, Math.min(d.years, eligibilityLeft(p)));
       // A locked deal stays locked while it runs (its NIL part with it).
       const locked = d.locked && years > 1 ? { locked: true, total: d.amount } : {};
@@ -1508,7 +1578,9 @@ export class Season {
       const boosters = this.boosters(t);
       if (!boosters) continue;
       // A donor campaign for a facility takes some of what boosters would have given the collective.
-      const base = Math.max(0, boosters - (s.retention?.[t.id] ?? 0) - this.campaignDrag(t.id, s.year));
+      // Under the Act's cap rules (2028 on) collective money counts toward the cap: it can only fill what's left under it.
+      const room = this.hardCap(s.year) ? Math.max(0, this.footballCeiling(s.year) - (s.pools?.[t.id] ?? 0) - (s.retention?.[t.id] ?? 0)) : Infinity;
+      const base = Math.round(Math.min(room, Math.max(0, boosters - (s.retention?.[t.id] ?? 0) - this.campaignDrag(t.id, s.year))));
       s.collectives[t.id] = { base, reserve: base };
       this.collectiveRound(t.id, base * (1 - RESERVE), s.date);
     }
@@ -1528,7 +1600,7 @@ export class Season {
     const value = new Map(targets.map((x) => [x.id, x.value]));
     for (const [pid, extra] of spend(targets, Math.min(budget, c.reserve), c.focus)) {
       const was = s.nil![pid]?.amount ?? 0;
-      const d = review(was + extra, value.get(pid)!, date, !!s.settings.pcsa);
+      const d = review(was + extra, value.get(pid)!, date, this.lawOn(date));
       // What the review cut stays with the collective.
       if (d.amount <= was) continue;
       c.reserve -= d.amount - was;
@@ -2775,7 +2847,7 @@ export class Season {
     if (t?.status === "done") throw new Error("he's done talking money with you this year");
     if (t?.status === "pulled") throw new Error("you took back his deal: he won't negotiate with you again");
     if (years < 1 || years > 4) throw new Error("a deal runs 1 to 4 seasons");
-    const value = recruitValue(p), top = fmvCeiling(value, !!s.settings.pcsa);
+    const value = recruitValue(p), top = fmvCeiling(value, this.lawOn());
     if (amount > top) throw new Error(`the fair-market-value review would stop it: at most ${money(top)} a year for him`);
     if (p.cls === s.year + 1) {
       const b = this.nextBudget(s.user_team_id!), room = b.total - b.committed + this.recruitPledges() - this.recruitPledges(pid);
@@ -2858,7 +2930,7 @@ export class Season {
         week: this.recruitLedger(),
       },
       nil: {
-        value, fmv: fmvCeiling(value, !!s.settings.pcsa), talk: t ?? null, agreed: agreed ? { amount: agreed.amount, years: agreed.years } : null,
+        value, fmv: fmvCeiling(value, this.lawOn()), talk: t ?? null, agreed: agreed ? { amount: agreed.amount, years: agreed.years } : null,
         // Your staff's guess at his number (his real one stays his until he names it).
         guess: { lo: roundPay(walk * 0.85), hi: roundPay(walk * 1.2) }, max_years: Math.min(4, maxYears(read)), years_known: known,
         // What a deal at a few sizes would add with him (by your staff's read of how much money matters to him).
@@ -3367,7 +3439,7 @@ export class Season {
       morale: s.player_morale?.[p.id] ?? 0, years: p.years, tier: me.tier, tier_away: best.tier,
       contract: !!activeContract(s.contracts?.[p.id], s.year + 1),
       locked: !!activeContract(s.contracts?.[p.id], s.year + 1)?.locked || !!s.next_deals?.[p.id]?.locked,
-      costs_season: !!s.settings.pcsa && (s.moves?.[p.id] ?? 0) >= 1,
+      costs_season: this.transferCosts(p.id),
       promise: s.promises?.[p.id]?.year === s.year + 1,
       noise: hashGauss(s.seed, s.year, p.id, 91),
     };
@@ -3507,8 +3579,8 @@ export class Season {
     const pool = this.adPool(t, s.year + 1, f.ad);
     // Boosters next year: a normal year's, grown with the market, moved by how this season is going.
     const boost = Math.round(this.boosters(t) / now.donors * f.donors * 1.04);
-    const ret = s.settings.pcsa ? Math.min(RETENTION_FUND * FOOTBALL_SHARE, 0.6 * boost) : 0;
-    return Math.round((pool + Math.max(0, boost - ret) + ret) / 10_000) * 10_000;
+    const m = this.rosterMoney(s.year + 1, boost, pool);
+    return Math.round((pool + m.retention + m.collective) / 10_000) * 10_000;
   }
 
   /** Renewal talks open (the day after the conference championships): every player posts a status and an ask, and your standing rule signs most. */
@@ -3975,7 +4047,7 @@ export class Season {
         pid: e.pid, name: playerName(p), pos: p.pos, ovr: p.ovr, next: Math.round(ovrNext(p)), potential: this.scoutedPotential(p), years: p.years, cls: p.class, stars: p.stars,
         from: e.from, entered: e.entered, reasons: e.reasons, ask: e.ask, offers: e.offers.length, status: e.status, to: e.to ?? null,
         top, mine: mine ? { amount: mine.amount, years: mine.years } : null, pitches: e.pitches ?? 0,
-        costs_season: !!s.settings.pcsa && (s.moves?.[e.pid] ?? 0) >= 1,
+        costs_season: this.transferCosts(e.pid),
         offers_list: e.offers.map((o) => ({ team_id: o.team_id, amount: o.team_id === me ? o.amount : null, years: o.years, date: o.date })),
         pitched_today: (e as PortalEntry & { pitched?: string }).pitched === s.date,
         /** His stats this season (the season he's leaving). */

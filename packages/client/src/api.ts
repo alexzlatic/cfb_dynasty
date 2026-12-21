@@ -133,7 +133,7 @@ export interface CollectiveView {
   conference: { team_id: number; base: number; spent: number }[];
 }
 export interface PayrollView {
-  team_id: number | null; year: number; cap: number; football_share: number; pcsa: boolean; pool: RosterPool; mine: boolean;
+  team_id: number | null; year: number; cap: number; football_share: number; pcsa: boolean; hard_cap: boolean; ceiling: number | null; pool: RosterPool; mine: boolean;
   players: PayrollPlayer[]; conference: ({ team_id: number } & RosterPool)[];
   /** Your locker room: what pay and playing time are doing to each unit's chemistry, in points a game. */
   mood: { off: number; def: number } | null;

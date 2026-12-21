@@ -2,6 +2,10 @@ import { useState } from "react";
 import { useLeague } from "../App.tsx";
 import { api, type Settings } from "../api.ts";
 
+type PcsaMode = "enacted" | "start" | "off";
+/** Older leagues stored the Act as true ("start") or false ("off"). */
+const pcsaMode = (v: Settings["pcsa"] | undefined): PcsaMode => (v === true ? "start" : v === false || v == null ? "off" : v);
+
 export const REALIGN: Record<Settings["realignment"], string> = {
   market: "Market (TV deals, invitations and folds)", promotion: "Promotion and relegation", fixed: "Fixed (conferences never change on their own)",
 };
@@ -56,12 +60,16 @@ export function SettingsScreen() {
       </section>
       <section className="panel">
         <h3>College sports rules</h3>
-        <label className="check"><input type="checkbox" checked={!!s.pcsa} onChange={(e) => setS({ ...s, pcsa: e.target.checked })} /> Protect College Sports Act</label>
-        <p className="muted small">The federal bill the Senate passed in September 2026, now waiting on the House. Each school may pay up to $22.5M a year above the
-          revenue-share cap to players who have completed a season there, paid for with booster money that used to go through the collective, and the fair-market-value review
-          stops more lopsided NIL deals. Players get one free transfer (a second costs a season of eligibility) and five seasons in five years, so fourth-year players
-          mostly stay for a fifth. The ban on head coaches leaving mid-season comes with coaching moves. Changing this re-signs every roster, so it can only change
-          before the season's first game.</p>
+        <label>Protect College Sports Act <select value={pcsaMode(s.pcsa)} onChange={(e) => setS({ ...s, pcsa: e.target.value as PcsaMode })}>
+          <option value="enacted">As enacted (in force January 2027)</option><option value="start">In force from the start</option><option value="off">Off (House settlement rules only)</option>
+        </select></label>
+        {pcsaMode(s.pcsa) !== "off" && <label className="check"><input type="checkbox" checked={s.collective_cap ?? true} onChange={(e) => setS({ ...s, collective_cap: e.target.checked })} /> Collective money counts toward the cap {pcsaMode(s.pcsa) === "enacted" ? "(from the 2028 season)" : ""}</label>}
+        <p className="muted small">Congress passed the Act in December 2026 and it takes effect once it's signed. Players get one free transfer (a second costs a season of eligibility,
+          unless his head coach left or he's a graduate transfer) and five seasons in five years, so fourth-year players mostly stay for a fifth. Each school may pay up to $22.5M a
+          year above the revenue-share cap to players who have completed a season there, and the fair-market-value review stops more lopsided NIL deals. From January 2028
+          deals with boosters and collectives count toward the cap, so a roster's whole budget is capped at football's share of the cap and the retention fund. A head coach hired away
+          during the season can't work for his new school until his old team's season is over, buyouts in new coaching contracts at power schools are capped at a year's base salary,
+          and conferences can have at most 22 schools. Changing this re-signs every roster, so it can only change before the season's first game.</p>
       </section>
       <section className="panel">
         <h3>Conferences</h3>

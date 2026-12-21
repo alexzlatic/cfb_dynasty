@@ -41,8 +41,8 @@ describe("conferences", () => {
     const nd = s.conferences.find((c) => c.name === "Big Ten")!;
     expect(validateSetup({ conferences: s.conferences.filter((c) => c !== nd) }, seed.teams)).toMatch(/no conference/);
     expect(validateSetup(s, seed.teams, { pcsa: true })).toBeNull();
-    nd.members.push(...s.conferences.find((c) => c.name === "SEC")!.members.splice(0, 3));
-    expect(validateSetup(s, seed.teams, { pcsa: true })).toMatch(/caps conferences at 20/);
+    nd.members.push(...s.conferences.find((c) => c.name === "SEC")!.members.splice(0, 4));
+    expect(validateSetup(s, seed.teams, { pcsa: true })).toMatch(/caps conferences at 22/);
     expect(validateSetup({ conferences: realConferences(seed.teams, seed.schedule), tie_ins: { "Rose Bowl": [["Nope"], []] } }, seed.teams)).toMatch(/no conference called Nope/);
   });
 

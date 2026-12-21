@@ -32,8 +32,9 @@ Schools that lost games then play each other in shared open weeks, up to their o
 ## Rules
 
 Not every setup can start a league: every conference needs 4+ schools, conference games at most
-members - 1, guaranteed playoff spots no more than the field, and with the Protect College Sports Act
-on, at most 20 schools (`PCSA_CAP`).
+members - 1, guaranteed playoff spots no more than the field, and unless the Protect College Sports Act
+is off, at most 22 schools (`PCSA_CAP`; the Senate's bill said 20, the final law 22). Realignment keeps to
+22 from the first winter the Act is in force.
 
 ## Realignment between seasons
 
