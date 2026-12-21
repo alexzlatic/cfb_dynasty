@@ -741,3 +741,26 @@ table.pitchparts tr.total td { font-weight: 700; border-top: 2px solid var(--lin
 .continue .go { color: var(--accent-ink); }
 .filters button.on, .seg button.on, .needs-grid .need.on { background: #0e2230; color: var(--accent); border-color: #2b6a92; }
 table.grid tr.mine td, div.mine, span.mine { background: var(--mine); }
+
+/* Live game, Command Center */
+.live .scoreboard { padding: 0; overflow: hidden; gap: 0; background: var(--panel); }
+.live .scoreboard .sbteam { padding: 14px 20px; gap: 14px; }
+.live .scoreboard .sbteam:first-child { box-shadow: inset 5px 0 0 var(--ac); }
+.live .scoreboard .sbteam.right { box-shadow: inset -5px 0 0 var(--hc); }
+.live .scoreboard .sbname { font-size: 18px; display: inline-flex; align-items: center; gap: 8px; }
+.live .scoreboard .sbyou { font: 600 10px var(--mono); letter-spacing: .08em; color: var(--accent); border: 1px solid #1f3a4d; background: #0e2230; border-radius: 4px; padding: 2px 5px; }
+.live .scoreboard .sbscore { font-size: 44px; min-width: 64px; }
+.live .scoreboard .ball { color: var(--warnc); font-size: 12px; }
+.live .scoreboard .sbmid { padding: 10px 26px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: var(--head); align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.live .scoreboard .sbmid .small:not(.muted) { font-family: var(--mono); }
+.calls button { background: var(--raised); border: 1px solid var(--edge); color: var(--ink); border-radius: 6px; min-height: 44px; }
+.calls button:hover:not(:disabled) { border-color: var(--accent); }
+.calls button.suggested { border: 1px solid #2b6a92; background: #0e2230; color: var(--accent); box-shadow: inset 0 0 0 1px #2b6a92; }
+.pbp td { padding-top: 6px; padding-bottom: 6px; }
+.pbp .poff { color: var(--muted); display: inline-block; min-width: 40px; }
+.pbp .poff.me { color: var(--accent); }
+.pbp tr.hl td { font-weight: 500; box-shadow: inset 0 1px 0 var(--line); }
+.pbp tr.hl td:first-child { box-shadow: inset 3px 0 0 var(--warnc); }
+.topbar { gap: 10px 14px; }
+.calls.clockrow { display: flex; flex-wrap: wrap; }
+.calls.clockrow button { white-space: nowrap; min-height: 36px; padding: 6px 12px; }
