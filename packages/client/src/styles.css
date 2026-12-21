@@ -773,3 +773,30 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 .homegrid table.games td.small, .homegrid table.games td:first-child { white-space: nowrap; }
 .homegrid table.games td:last-child { display: none; }
 .homegrid table.games td { padding-left: 6px; padding-right: 6px; }
+/* Depth chart: one table per unit, a slot per row, starter first */
+.dlayout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+.dside { position: sticky; top: 130px; }
+@media (max-width: 1100px) { .dlayout { grid-template-columns: 1fr; } .dside { position: static; } }
+table.dtable { table-layout: fixed; min-width: 860px; }
+table.dtable thead th:first-child { width: 150px; }
+table.dtable tbody th { text-align: left; font-weight: 500; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); background: transparent; white-space: nowrap; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+table.dtable tbody tr:last-child th { border-bottom: 0; }
+table.dtable .dpos { font: 11px var(--mono); color: var(--muted); margin-left: 4px; }
+table.dtable td.dcell { padding: 4px 6px; border-left: 1px solid var(--line); }
+table.dtable td.dcell.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+table.dtable td.dcell.drop-here { background: #0e2230; }
+table.dtable tr.over th { color: var(--accent); }
+table.dtable select.dadd { margin: 0; font-size: 12px; padding: 4px 6px; color: var(--muted); background: transparent; border-style: dashed; }
+.dchip { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 4px; border-radius: 6px; position: relative; }
+.dchip[draggable="true"] { cursor: grab; }
+.dchip:hover { background: var(--raised); }
+.dchip.dragging { opacity: .4; }
+.dchip.starter .dname > a { font-weight: 600; }
+.dchip .dname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dchip .dname a { color: var(--ink); }
+.dchip .dname a:hover { color: #7cc8ff; }
+.dchip .dclass { font: 11px var(--mono); color: var(--muted); }
+.dchip .dflags { display: flex; gap: 4px; align-items: center; flex: none; }
+.dchip .dbtns { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; background: var(--raised); border-radius: 6px; padding: 2px; opacity: 0; pointer-events: none; }
+.dchip:hover .dbtns, .dchip:focus-within .dbtns { opacity: 1; pointer-events: auto; }
+.dchip .dbtns button { padding: 0 6px; font-size: 10px; line-height: 20px; min-height: 0; }
