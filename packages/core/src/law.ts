@@ -5,10 +5,11 @@ import type { ISODate } from "./dates.ts";
  * December 15, 2026 and the Senate agreed 71-27 on December 20. Which of its rules are in force, and when.
  *
  *   enacted: the Act on its real timeline (the default). It takes effect when it's signed (taken as
- *            January 1, 2027): one free transfer, five seasons in five years, the retention fund, the
- *            tighter fair-market-value test, the mid-season coaching rule, capped buyouts and the 22-school
- *            conference cap. Its rules against paying players around the cap (collective money counts
- *            toward it) start January 1, 2028, so from the 2028 season on.
+ *            January 1, 2027): one free transfer, five seasons in five years, the tighter fair-market-value
+ *            test, the mid-season coaching rule, capped buyouts and the 22-school conference cap. The
+ *            House's amendment moved its cap rules to January 1, 2028: the retention fund and collective
+ *            money counting toward the cap start with the 2028 season (House Rules Committee text, as
+ *            reported; ESPN read the retention fund as immediate).
  *   start:   every rule in force from the league's first day.
  *   off:     the world before the Act (House settlement rules only).
  *
@@ -18,8 +19,8 @@ export type PcsaMode = "enacted" | "start" | "off";
 
 /** The day the Act takes effect in the game (it awaits the president's signature; he has said he'll sign it). */
 export const PCSA_SIGNED: ISODate = "2027-01-01";
-/** The first season whose roster money falls under the Act: deals for 2027 are signed after it takes effect. */
-export const PCSA_FIRST_SEASON = 2027;
+/** The first season whose roster money falls under the Act (its cap and retention fund start January 1, 2028). */
+export const PCSA_FIRST_SEASON = 2028;
 /** The first season under its anti-circumvention rules (they start January 1, 2028). */
 export const PCSA_HARD_CAP_SEASON = 2028;
 

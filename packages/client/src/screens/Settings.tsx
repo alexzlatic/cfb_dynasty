@@ -65,8 +65,8 @@ export function SettingsScreen() {
         </select></label>
         {pcsaMode(s.pcsa) !== "off" && <label className="check"><input type="checkbox" checked={s.collective_cap ?? true} onChange={(e) => setS({ ...s, collective_cap: e.target.checked })} /> Collective money counts toward the cap {pcsaMode(s.pcsa) === "enacted" ? "(from the 2028 season)" : ""}</label>}
         <p className="muted small">Congress passed the Act in December 2026 and it takes effect once it's signed. Players get one free transfer (a second costs a season of eligibility,
-          unless his head coach left or he's a graduate transfer) and five seasons in five years, so fourth-year players mostly stay for a fifth. Each school may pay up to $22.5M a
-          year above the revenue-share cap to players who have completed a season there, and the fair-market-value review stops more lopsided NIL deals. From January 2028
+          unless his head coach left or he's a graduate transfer) and five seasons in five years, so fourth-year players mostly stay for a fifth. The fair-market-value review stops more lopsided NIL deals.
+          From January 2028 each school may pay up to $22.5M a year above the revenue-share cap to players who have completed a season there, and
           deals with boosters and collectives count toward the cap, so a roster's whole budget is capped at football's share of the cap and the retention fund. A head coach hired away
           during the season can't work for his new school until his old team's season is over, buyouts in new coaching contracts at power schools are capped at a year's base salary,
           and conferences can have at most 22 schools. Changing this re-signs every roster, so it can only change before the season's first game.</p>

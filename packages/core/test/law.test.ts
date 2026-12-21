@@ -10,8 +10,8 @@ describe("Protect College Sports Act", () => {
     expect(pcsaOn("enacted", "2027-01-02")).toBe(true);
     expect(pcsaOn("off", "2030-01-01")).toBe(false);
     expect(pcsaOn("start", "2026-08-01")).toBe(true);
-    // Roster money: the retention fund from the 2027 season, collective money under the cap from 2028.
-    expect([2026, 2027].map((y) => pcsaSeason("enacted", y))).toEqual([false, true]);
+    // Roster money: the retention fund and collective money under the cap both from the 2028 season.
+    expect([2027, 2028].map((y) => pcsaSeason("enacted", y))).toEqual([false, true]);
     expect([2027, 2028].map((y) => hardCapSeason("enacted", y))).toEqual([false, true]);
     expect(hardCapSeason("enacted", 2029, false)).toBe(false);
     expect(hardCapSeason("start", 2026)).toBe(true);

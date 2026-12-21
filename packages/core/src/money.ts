@@ -6,7 +6,7 @@ import { isPower } from "./conferences.ts";
  * Money (M2). Two kinds of money reach players, kept apart the way the House settlement does:
  *
  *   - revenue share: the school pays players directly, every school's total across all sports under a
- *     cap ($21.5M in 2026-27, about 4% more each year). Football gets most of it (about three quarters).
+ *     cap ($21.58M in 2026-27, about 4% more each year). Football gets most of it (about three quarters).
  *     These are contracts, by player, that you sign for your team.
  *   - collective NIL: boosters' money, on top (see collective.ts).
  *
@@ -14,9 +14,9 @@ import { isPower } from "./conferences.ts";
  * together): it sets his asking price, and what he compares his pay with.
  */
 
-/** The revenue-share cap for all sports at a school, by the year a season starts: $20.5M in 2025-26, $21.5M in 2026-27, then 4% a year. */
+/** The revenue-share cap for all sports at a school, by the year a season starts: $20.5M in 2025-26, $21.58M in 2026-27 (the College Sports Commission's figure; the Act writes it in as about $21.6M), then 4% a year. */
 export function revenueCap(year: number): number {
-  return year <= 2025 ? 20_500_000 : Math.round(21_500_000 * Math.pow(1.04, year - 2026) / 1000) * 1000;
+  return year <= 2025 ? 20_500_000 : Math.round(21_580_000 * Math.pow(1.04, year - 2026) / 1000) * 1000;
 }
 
 /**

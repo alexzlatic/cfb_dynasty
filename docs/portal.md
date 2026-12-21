@@ -172,7 +172,8 @@ off. There is no portal under the Act yet to check against; this is what its rul
 | P4 to P4 | 695 | 752 | 502 | 444 |
 
 The first winter under the Act looks like today's: nobody has a transfer on his record yet and that
-season's deals were signed before it. From the second winter about a third fewer players enter. Most of it
+season's deals were signed before it. (These runs had the retention fund from 2027; it now starts in
+2028, so winter 2 sits between these numbers and the Act-off ones.) From the second winter about a third fewer players enter. Most of it
 is the retention fund: it pays players who have been at a school a year, and a transfer can't get it in his
 first season, so staying pays more than moving (with every rule on from the start, power-school entry drops
 from 22% to 17% in the first winter with no transfer history at all). The rest is the second-transfer cost.

@@ -9,7 +9,7 @@ ratings boost.
 Two kinds of money reach players, and you spend both as **one roster pool**.
 
 - **Revenue share (the athletic department's).** The school pays players directly under a cap for all
-  sports: $20.5M in 2025-26, $21.5M in 2026-27, then 4% a year (the Act makes the cap permanent). Your AD decides how much goes to football
+  sports: $20.5M in 2025-26, $21.58M in 2026-27 (the College Sports Commission's figure), then 4% a year (the Act writes it into law, about $21.6M, and makes it permanent). Your AD decides how much goes to football
   (about 75% at power schools; schools whose whole roster budget is smaller give less, like Boston
   College; other schools give a share that grows with prestige).
 - **Collective NIL (the boosters').** Your collective raises money on top (up to the cap from 2028 under the
@@ -37,7 +37,9 @@ January 1, 2027. Settings (`pcsa`, `law.ts`): **as enacted** (the default) phase
 It can change only before a season's first game, and switching re-signs every roster. Older leagues keep what
 they had (on means from the start).
 
-- **Retention fund (from the 2027 season):** each school may pay up to $22.5M a year above the cap to players
+- **Retention fund (from the 2028 season):** the House amendment moved the Act's cap rules to January 1, 2028
+  (the House Rules Committee text as reported; ESPN read the fund as immediate, and Alex chose 2028), so the
+  2027 season still runs on House settlement money. Each school may pay up to $22.5M a year above the cap to players
   who have completed a season there (football gets 75%, as of the cap). A school funds it with booster money
   that used to go through its collective (up to 60% of it), so the total roster budget barely moves but more
   of it is the school's, and only returning players can get it: players who have completed a season at the
@@ -48,7 +50,7 @@ they had (on means from the start).
 - **Collective money counts toward the cap (from the 2028 season):** the Act's associated-entity rule (its
   anti-circumvention rules start January 1, 2028). A football roster's whole budget, revenue share, retention
   fund and collective together, is capped at football's share of the cap and the retention fund (75% of
-  $21.5M + $22.5M = $33M in 2026 dollars; $34.3M in 2028). It's still one pool you spend however you like;
+  $21.58M + $22.5M = $33.1M in 2026 dollars; $34.4M in 2028). It's still one pool you spend however you like;
   the collective can only fill what's left under the ceiling. With every rule on, the 18 programs that spend
   more than that today (Ohio State, Oregon and Texas at $50M+) drop to the ceiling, FBS roster spending falls
   about 8% (power schools $1.80B to $1.65B) and the Group of Five doesn't change. Untick "Collective money
@@ -60,7 +62,10 @@ they had (on means from the start).
 - **No effect on play:** the 5% cap on agents' endorsement fees, the 20% cap on international players (July
   2029), medical coverage and the injury fund, the ban on cutting scholarships for performance or injury
   (the game never does), NIL disclosure, the January 8 title-game target ("to the extent practicable"; the
-  playoff calendar keeps its dates), and joint TV deals (they need 75% of FBS schools).
+  playoff calendar keeps its dates), joint TV deals (they need 75% of FBS schools), the age-24 eligibility
+  cap (five-in-five already ends careers around then), no NIL pay to recruits before they sign (recruits' NIL
+  deals in the game pay only once they enroll), agents' one-year wait before soliciting NIL offers, and the
+  buyout cap on a coach who leaves early (the game charges only schools that fire).
 
 A player's **value** (`playerValue` in `money.ts`) is what the national market pays a player like him in a
 year, revenue share and NIL together. It depends on position and overall rating, with a soft ceiling (a
