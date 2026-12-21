@@ -35,6 +35,13 @@ function Bid({ r, data, compact = false }: { r: PortalRow; data?: PortalData | n
   );
 }
 
+/** How his ratings fit your schemes: a word, for the table and his card. */
+export function FitTag({ fit }: { fit: number | null }) {
+  if (fit == null) return <span className="muted">-</span>;
+  return fit >= 0.25 ? <span className="win" title="His ratings suit your schemes">Good fit</span>
+    : fit <= -0.25 ? <span className="loss" title="His ratings don't suit your schemes">Poor fit</span> : <span className="muted">OK</span>;
+}
+
 /** Where he's leaning: his chance of picking each school if he chose today. */
 function Leaning({ r }: { r: PortalRow }) {
   const { team, state } = useLeague();
@@ -58,6 +65,7 @@ export function PortalCard({ row: r }: { row: PortalRow }) {
           <tr><td>Asking</td><td className="num">{money(r.ask)} a year</td></tr>
           <tr><td>Next season</td><td>{r.next} overall (potential {r.potential.est})</td></tr>
           <tr><td>Offers</td><td>{r.offers}</td></tr>
+          {r.fit != null && <tr><td>Your schemes</td><td><FitTag fit={r.fit} /></td></tr>}
           {r.costs_season && <tr><td></td><td className="loss small">A second transfer: he'd lose a season of eligibility.</td></tr>}
         </tbody></table>
         {state.user_team_id != null && r.status === "open" && <p>{r.from === state.user_team_id ? "Bring him back: " : "Your offer: "}<Bid r={r} /></p>}
@@ -68,7 +76,7 @@ export function PortalCard({ row: r }: { row: PortalRow }) {
             <tr key={x.team_id} className={x.team_id === state.user_team_id ? "mine" : ""}><td><Logo team={team(x.team_id)} size={16} /> {team(x.team_id)?.school}</td><td className="num">{x.share}%</td></tr>
           ))}</tbody></table>
         ) : <p className="muted">No offers yet.</p>}
-        <p className="small muted">His chance of picking each school if he chose today, from money against his ask, playing time, development, winning, home and your pitch calls.</p>
+        <p className="small muted">His chance of picking each school if he chose today, from money against his ask, playing time, development, scheme fit, winning, home and your pitch calls. His old school can still bring him back.</p>
       </Panel>
     </div>
   );
@@ -91,7 +99,7 @@ export function PortalScreen() {
   }, [data, show, pos, needOnly, me]);
   const { rows: sorted, th } = useSort(rows, {
     name: (r) => r.name, pos: (r) => r.pos, from: (r) => team(r.from)?.school, ovr: (r) => r.ovr, next: (r) => r.next, ask: (r) => r.ask, offers: (r) => r.offers,
-    why: (r) => r.reasons[0], leaning: (r) => r.top[0]?.share, gp: (r) => r.stats?.gp,
+    why: (r) => r.reasons[0], fit: (r) => r.fit ?? 0, leaning: (r) => r.top[0]?.share, gp: (r) => r.stats?.gp,
   });
   const cats = catsWith(rows.map((r) => r.stats ?? {}));
   const pc = cats.find((x) => x.key === cat) ?? cats[0];
@@ -100,17 +108,18 @@ export function PortalScreen() {
     return <Panel title="Transfer portal"><p className="muted">The portal opens {data.window ? shortDate(data.window) : "January 2"}, after renewal talks. Players whose school's season is still going enter the day after their last game.</p></Panel>;
   }
   const b = data.budget, left = b ? b.total - b.committed - data.offered : 0;
-  const needs = POS_ORDER.filter((p) => data.needs[p]);
+  // Biggest needs first, as the server orders them.
+  const needs = Object.keys(data.needs);
   return (
     <div>
       <div className="cols even">
         {me != null && <Panel title="What you need next season" right={<span className="small muted">by position</span>}>
           {needs.length ? <div className="needs-grid">{needs.map((p) => {
             const n = data.needs[p];
-            return <button key={p} className={"need" + (pos === p ? " on" : "") + (n.starter ? " starter" : "")} onClick={() => setPos(pos === p ? "" : p)} title={`${n.spots} spot${n.spots === 1 ? "" : "s"}; worth it at ${n.floor}+ next season`}>
+            return <button key={p} className={"need" + (pos === p ? " on" : "") + (n.starter ? " starter" : "")} onClick={() => setPos(pos === p ? "" : p)} title={`${n.spots} spot${n.spots === 1 ? "" : "s"}; worth it at ${n.floor}+ next season; returning starters ${n.gap >= 0 ? "+" : ""}${n.gap} against the bar to start`}>
               <b>{p}</b><span>{n.starter ? "Starter" : `${n.spots} spot${n.spots === 1 ? "" : "s"}`}</span></button>;
           })}</div> : <p className="muted">Your roster is full.</p>}
-          <p className="small muted">Counted from returning players, your signed recruits and transfers already in. Click a position to filter.</p>
+          <p className="small muted">Biggest needs first, counted from returning players, your signed recruits and transfers already in. Click a position to filter.</p>
         </Panel>}
         {b && <Panel title="Your money">
           <table className="grid tight"><tbody>
@@ -141,7 +150,7 @@ export function PortalScreen() {
           ]} />
         </>) : <>
         <table className="grid tight">
-          <thead><tr>{th("name", "Player")}{th("from", "From")}{th("ovr", "Ovr", { className: "num", title: "Overall now" })}{th("next", "Next", { className: "num", title: "Expected overall next season" })}{th("gp", "This season", { title: "His stats this season" })}{th("why", "Why he left")}{th("ask", "Asks", { className: "num" })}{th("offers", "Offers", { className: "num" })}{th("leaning", "Leaning")}{me != null && show !== "done" && <th>Your bid</th>}</tr></thead>
+          <thead><tr>{th("name", "Player")}{th("from", "From")}{th("ovr", "Ovr", { className: "num", title: "Overall now" })}{th("next", "Next", { className: "num", title: "Expected overall next season" })}{th("gp", "This season", { title: "His stats this season" })}{th("why", "Why he left")}{me != null && th("fit", "Fit", { title: "How his ratings fit your schemes" })}{th("ask", "Asks", { className: "num" })}{th("offers", "Offers", { className: "num" })}{th("leaning", "Leaning")}{me != null && show !== "done" && <th>Your bid</th>}</tr></thead>
           <tbody>{sorted.slice(0, 300).map((r) => (
             <tr key={r.pid} className={r.mine ? "mine" : ""}>
               <td><a href={`#/l/${id}/player/${r.pid}`}>{r.name}</a> <span className="muted small">{r.pos} · {r.cls}{r.stars ? ` · ${"★".repeat(r.stars)}` : ""}</span>{r.costs_season && <span className="tag" title="A second transfer costs him a season">-1 yr</span>}</td>
@@ -149,6 +158,7 @@ export function PortalScreen() {
               <td className="num"><Rating v={r.ovr} /></td><td className="num">{r.next}</td>
               <td className="small nowrap">{statSummary(r.stats, r.pos) || <span className="muted">Didn't play</span>}</td>
               <td className="small">{r.reasons.join(", ")}</td>
+              {me != null && <td className="small nowrap"><FitTag fit={r.fit} /></td>}
               <td className="num">{money(r.ask)}</td><td className="num">{r.offers}</td>
               <td className="small"><Leaning r={r} /></td>
               {me != null && show !== "done" && <td><Bid r={r} data={data} compact /></td>}

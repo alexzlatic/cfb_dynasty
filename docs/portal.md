@@ -23,8 +23,9 @@ section of `season.ts` (the calendar, AI schools and views).
 `stayScore` adds up what pulls him to stay (positive) or go (negative), each weighted by his hidden
 personality (`persona`, the same one recruits have):
 
-- **Pay:** staying's pay against what the level he'd land at pays for his value, times how many schools
-  would want him (up to 1.8 for a player well above that level's starters).
+- **Pay:** staying's pay against what portal bids at the level he'd land at pay for his value (70% of
+  what that level's rosters are paid for value, about what the bids come to), times how many schools would
+  want him (up to 1.4 for a player well above that level's starters). His portal ask is the same number.
 - **Playing time:** his chance to start here next season (his projected rank at his position after
   graduations and draft declarations) against there. A promised starting job counts as starting.
 - **Development, scheme fit, winning, home:** the recruits' terms (facilities, his hidden fit, prestige and
@@ -103,16 +104,27 @@ answered. Ending a deal is still immediate.
 
 Each day every AI school works out what it still needs at each position next season: open spots on a full
 roster (counting returning players, its signed recruits and transfers already in), starting jobs no
-returning player can hold, and upgrades on its two-deep. It offers to the best fits in reach of its level
-(only the most prestigious programs chase anyone; others stay within reach of their starters; everyone
-moves on from players already holding a crowd of offers), paying his value at its own pay rate, from its style's share of next season's budget
-(portal and win-now schools 40%, balanced 30%, developers 20%). Out of money it can still offer a
-scholarship to players with no market value.
+returning player can hold, and upgrades on its two-deep where its starters aren't already well above the
+bar (a loaded room doesn't shop). The bar to start is its own starters' level, never below the level's
+(a school whose starters were weak still wants better). It works its needs **biggest first**: open starting
+jobs, then the weakest rooms, so the money goes where the roster is thinnest instead of in position order.
+It offers to the best fits in reach of its level (only the most prestigious programs chase anyone; others
+stay within reach of their starters; everyone moves on from players already holding a crowd of offers),
+weighing his scheme fit with its coaches (from his ratings), paying his value at its own pay rate, and for a
+starting job going up to 35% past that toward his ask. The money comes from its style's share of next
+season's budget (portal and win-now schools 40%, balanced 30%, developers 20%); offers out hold money only
+for the spots they'd fill (the extra offers are backups). Out of money it can still offer a scholarship to
+players with no market value.
+
+An entrant who would still start at his old school and has gone two weeks without an offer within 60% of
+what staying paid gets the school's offer to stay back on the table. Going back counts against it in his
+choice, so few take it (about 2-3% of entrants, against 3.3% of real entrants who withdrew, 2024-26).
 
 Nobody commits the day he enters. After that, players holding offers commit with a daily chance that grows through the window, picking by the recruits'
-choice model (money against his value, playing time, development, prestige and record, distance, his old
-school) plus your pitch calls (six a day; each builds interest, up to four). Most FBS players whose best road
-leads down to FCS stop playing instead.
+choice model (money against his value, playing time, development, scheme fit, prestige and record,
+distance, his old school) plus your pitch calls (six a day; each builds interest, up to four). Scheme fit
+at a new school is what his ratings say about its schemes (half his fit, the other half no one has seen
+yet); at his old school he knows it. Most FBS players whose best road leads down to FCS stop playing instead.
 
 You see every entrant with his reasons (public once he's in), his ask, how many offers he has and where
 he's leaning, plus your needs and how much of next season's budget is left after your other offers.
@@ -179,6 +191,32 @@ first season, so staying pays more than moving (with every rule on from the star
 from 22% to 17% in the first winter with no transfer history at all). The rest is the second-transfer cost.
 That is what the Act is for (fewer transfers, more continuity); no tuning was done to hold today's rates.
 
+### Needs-first bidding and realistic markets (December 2026)
+
+After the multi-season portal study: schools bid for their biggest needs first, players read the market as
+the bids really pay, weigh scheme fit, and can go back to the school they left. The same gate run
+(`scripts/portal-gates.ts 3 7`, Act enacted) before and after, then the study's measures over three leagues
+(seeds 7, 11, 23) x three winters (`portal-study.ts`, analysis in the project's portal-study folder):
+
+| | before | after |
+|---|---|---|
+| FBS entrants a team, winters 1-3 | 23.2, 16.2, 11.8 | 22.7, 16.6, 10.8 |
+| Entry rate P4 / G5, winter 1 | 21.9 / 18.6 | 20.9 / 18.7 |
+| P4 entry by seasons in college, winter 1 | 16.4, 26.7, 29.2, 24.7 | 15.7, 26.1, 28.1, 22.8 |
+| No school, P4 / G5, winter 1 | 13.7 / 22.4 | 15.5 / 24.6 |
+| G5 to P4 / P4 to P4 / P4 to G5, winter 1 | 466 / 753 / 558 | 390 / 738 / 426 |
+| Top-25 teams' weakest spot: flagged / filled | 77% / 71% | 97% / 75% |
+| Top-25 portal money at the weakest spot / at loaded rooms | 11% / 16% | 15% / 9% |
+| P4 starting-job needs filled: S, TE, DE, K | 41, 47, 69, 25% | 74, 65, 87, 47% |
+| Deals against the player's ask (median) | 0.58 | 1.00 |
+| Left over pay, signed below what staying paid (seed 7) | 43% | 35% |
+| Entrants who went back to their old school | 0% | 1.9% (real 3.3%) |
+| Entrants with one offer | 47% | 47% |
+
+Friction was lowered (by 0.6) to hold entry rates now that the market read is lower, and FCS players got
+0.5 more (their entries ran 35% high otherwise). Renewal numbers come down with the market read: a player's
+walk-away pay is set against the same estimate.
+
 ## Screens
 
 - **My Team > Retention:** the portal watch for every player all season (counts by level, reasons, what
@@ -190,8 +228,9 @@ That is what the Act is for (fewer transfers, more continuity); no tuning was do
   patience, your offer and when he answers, I'll decide, let him go) and five players like him with their
   pay. Players in the portal show a **Portal** tab instead (why he left, his ask, where he's leaning,
   your bid, or "bring him back" for your own).
-- **Recruiting > Transfer portal:** your needs by position (click to filter), your money left after
-  offers, and every entrant with his reasons, ask, offers, where he's leaning, your bid and pitch.
+- **Recruiting > Transfer portal:** your needs, biggest first (click to filter), your money left after
+  offers, and every entrant with his reasons, how his ratings fit your schemes, ask, offers, where he's
+  leaning, your bid and pitch.
 - **Home:** a "Needs you" card: players in talks waiting on you, answers due, key players shopping, the
   portal open.
 - The calendar's "To next event" stops when talks open and when the portal opens.
