@@ -741,3 +741,21 @@ table.pitchparts tr.total td { font-weight: 700; border-top: 2px solid var(--lin
 .continue .go { color: var(--accent-ink); }
 .filters button.on, .seg button.on, .needs-grid .need.on { background: #0e2230; color: var(--accent); border-color: #2b6a92; }
 table.grid tr.mine td, div.mine, span.mine { background: var(--mine); }
+
+/* Big board as one dense table */
+table.bigboard td { vertical-align: middle; }
+table.bigboard td.brank { font: 600 16px var(--mono); color: var(--muted); width: 36px; }
+table.bigboard tr.gone td { opacity: .6; }
+table.bigboard .bwho > div:first-child { white-space: nowrap; }
+table.bigboard .btopx { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; font-size: 12px; color: var(--muted); }
+table.bigboard .btopx.me { color: var(--accent); font-weight: 600; }
+table.bigboard .bstand { display: flex; align-items: center; gap: 8px; min-width: 170px; }
+table.bigboard .bstand .cbar { flex: 1; height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+table.bigboard .bstand .cbar span { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+table.bigboard .bstand .cbar span.lead { background: var(--up); }
+table.bigboard .bstand .mono { font-size: 12px; white-space: nowrap; }
+table.bigboard .up { color: var(--up); }
+table.bigboard .bact { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; max-width: 220px; }
+table.bigboard tr.mine td { background: transparent; }
+table.bigboard tr.mine td.brank { color: var(--up); box-shadow: inset 3px 0 0 var(--up); }
+.boardhead h2 { text-transform: none; font-size: 20px; }
