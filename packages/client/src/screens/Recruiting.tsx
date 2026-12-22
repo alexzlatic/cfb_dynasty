@@ -4,7 +4,6 @@ import { useData, useLeague } from "../App.tsx";
 import { api, type HsCol, type ProspectRow, type RecruitingView } from "../api.ts";
 import { Logo } from "../util.tsx";
 import { Panel } from "./common.tsx";
-import { ConsideringList } from "./Prospect.tsx";
 import { RecruitMap } from "./RecruitMap.tsx";
 import { NilTracker } from "./NilTracker.tsx";
 import { recruitStars } from "./ratings.tsx";
@@ -194,35 +193,47 @@ function BigBoard({ head }: { head: RecruitingView }) {
       {!data ? <p className="muted">Loading...</p> : !rows.length ? (
         <Panel title="Nobody on your board yet"><p>Add prospects with the ☆ on the <a href={`#/l/${id}/recruiting/list`}>Prospects</a> list, a prospect's page or the <a href={`#/l/${id}/recruiting/map`}>map</a>.</p></Panel>
       ) : (
-        <div className="board">
-          {rows.map((r) => {
+        <Panel title={`${rows.length} prospects`}>
+        <div className="scrollx">
+        <table className="grid bigboard">
+          <thead><tr><th className="num">#</th><th>Prospect</th><th>Potential</th><th>Status</th><th>Top schools</th><th>Where you stand</th><th className="num" title="Contact hours so far">Hours</th><th></th></tr></thead>
+          <tbody>{rows.map((r) => {
             const i = data.rows.indexOf(r);
             const committed = r.commit ? team(r.commit.team_id) : undefined;
+            const lead = r.you?.place === 1;
             return (
-              <div key={r.id} className={"bcard" + (r.commit?.team_id === me ? " mine" : r.commit ? " gone" : "")}>
-                <div className="brank">{i + 1}</div>
-                <div className="bwho">
+              <tr key={r.id} className={r.commit?.team_id === me ? "mine" : r.commit ? "gone" : ""}>
+                <td className="num brank">{i + 1}</td>
+                <td className="bwho">
                   <div>{prospectLink(id, r)} <span className="pos">{r.pos}</span> {recruitStars(r.service?.stars)}</div>
-                  <div className="small muted">{r.cls} · {r.home.city}{r.home.state ? `, ${r.home.state}` : ""}{r.service ? ` · No. ${r.service.rank}` : ""}</div>
-                  {r.hs && <div className="small" title="His latest high school season">{r.hs.summary} <span className="muted">{seasonTag(r.hs)}</span></div>}
-                </div>
-                <div className="bpot">{r.potential && <RangeBar {...r.potential} />}</div>
-                <div className="bstatus">{committed ? <><Logo team={committed} size={22} /> <span className="small">{r.commit!.signed ? "Signed" : "Verbal"}</span></> : <span className="muted small">Open</span>}</div>
-                <div className="bcons">{r.considering.length ? <ConsideringList rows={r.considering} me={me} compact /> : <span className="muted small">{r.grade < 1 ? "Too young to recruit" : "No schools yet"}</span>}</div>
-                <div className="byou">{r.you ? <><b>{ordinal(r.you.place)}</b> <span className="small">({pct(r.you.share)})</span></> : <span className="muted small">not in his picture</span>}
-                  <div className="small muted">{Math.round(r.interest)} h · {r.offers.includes(me) ? "offered" : "no offer"}</div></div>
-                <div className="bact">
-                  <button className="link" disabled={busy || i === 0} onClick={() => act("recruit_board", { pid: r.id, on: true, at: i - 1 })} title="Move up">▲</button>
-                  <button className="link" disabled={busy || i === data.rows.length - 1} onClick={() => act("recruit_board", { pid: r.id, on: true, at: i + 1 })} title="Move down">▼</button>
+                  <div className="small muted mono">{r.cls} · {r.home.city}{r.home.state ? `, ${r.home.state}` : ""}{r.service ? ` · No. ${r.service.rank}` : ""}</div>
+                  {r.hs && <div className="small muted" title="His latest high school season">{r.hs.summary} {seasonTag(r.hs)}</div>}
+                </td>
+                <td>{r.potential && <RangeBar {...r.potential} />}</td>
+                <td className="nowrap">{committed ? <><Logo team={committed} size={18} /> <span className="small">{r.commit!.signed ? "Signed" : "Verbal"}</span></> : <span className="muted small">Open</span>}</td>
+                <td className="nowrap btop">{r.considering.length ? r.considering.slice(0, 3).map((c) => (
+                  <span key={c.team} className={"btopx" + (c.team === me ? " me" : "")} title={`${team(c.team)?.school}: ${pct(c.share)}${c.offered ? ", offered" : ""}`}><Logo team={team(c.team)} size={18} /><span className="mono">{Math.round(c.share * 100)}</span></span>
+                )) : <span className="muted small">{r.grade < 1 ? "Too young" : "No schools yet"}</span>}</td>
+                <td className="byou">{r.you ? <div className="bstand">
+                    <span className="cbar"><span className={lead ? "lead" : ""} style={{ width: `${Math.max(2, r.you.share * 100)}%` }} /></span>
+                    <span className={"mono" + (lead ? " up" : "")}>{ordinal(r.you.place)} · {pct(r.you.share)}</span>
+                  </div> : <span className="muted small">not in his picture</span>}
+                  <div className="small muted">{r.offers.includes(me) ? "Offered" : "No offer"}</div></td>
+                <td className="num">{Math.round(r.interest)}</td>
+                <td><div className="bact">
+                  <button className="link" disabled={busy || i === 0} onClick={() => act("recruit_board", { pid: r.id, on: true, at: i - 1 })} title="Move up" aria-label={`Move ${r.name} up`}>▲</button>
+                  <button className="link" disabled={busy || i === data.rows.length - 1} onClick={() => act("recruit_board", { pid: r.id, on: true, at: i + 1 })} title="Move down" aria-label={`Move ${r.name} down`}>▼</button>
                   {!r.commit?.signed && r.grade >= 1 && r.service && <a className="link" href={`#/l/${id}/pitch/${r.id}`}>Pitch</a>}
                   {!r.commit?.signed && r.grade >= 1 && <button className="link" disabled={busy} onClick={() => act("recruit_offer", { pid: r.id, on: !r.offers.includes(me) })}>{r.offers.includes(me) ? "Pull offer" : "Offer"}</button>}
                   <button className="link" disabled={busy} onClick={() => act("scout_prospect", { pid: r.id, on: !r.scouting, trips: 3 })}>{r.scouting ? "Stop scouting" : "Scout"}</button>
                   <button className="link muted" disabled={busy} onClick={() => act("recruit_board", { pid: r.id, on: false })}>Remove</button>
-                </div>
-              </div>
+                </div></td>
+              </tr>
             );
-          })}
+          })}</tbody>
+        </table>
         </div>
+        </Panel>
       )}
       <p className="small muted">Each prospect's chances are the schools he's considering and how likely he'd pick each if he chose today: what he thinks of the
         school, the relationship (contact hours) and offers. When your staff runs recruiting it works these prospects too.</p>

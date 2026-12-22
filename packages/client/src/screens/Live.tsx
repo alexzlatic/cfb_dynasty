@@ -115,21 +115,22 @@ export function LiveScreen() {
     : st.kind === "fourthDown" ? "4th down" : st.kind === "twoPoint" ? "After the touchdown" : st.kind === "onside" ? "Kickoff"
     : st.kind === "timeout" ? (st.situation.clock <= 0 ? "The clock has run out" : "The clock is running") : "Victory formation?";
   const cc = view.clock_control;
+  const myAbbr = (view.user_side === "home" ? H : A)?.abbr;
   const myTimeouts = view.user_side === "home" ? view.home_timeouts : view.away_timeouts;
   const stopped = !!st && !revealing && !view.final;
   const toCall = (x: string): UserCall => (x === "true" ? true : x === "false" ? false : (x as UserCall));
 
   return (
     <div className="live">
-      <div className="scoreboard">
-        <div className="sbteam"><Logo team={A} size={44} /><span className="sbname">{A?.school}</span>{view.possession === "away" && !view.final && <span className="ball">●</span>}<span className="sbscore">{sb.as}</span></div>
+      <div className="scoreboard" style={{ "--ac": A?.color ?? "var(--line)", "--hc": H?.color ?? "var(--line)" } as React.CSSProperties}>
+        <div className="sbteam"><Logo team={A} size={44} /><span className="sbname">{A?.school}{view.user_side === "away" && <span className="sbyou">YOU</span>}</span>{view.possession === "away" && !view.final && <span className="ball">●</span>}<span className="sbscore">{sb.as}</span></div>
         <div className="sbmid">
           <div className="sbclock">{view.final && !revealing ? "Final" : `${qtr(sb.q, view.overtime)} ${clock(sb.clock)}`}</div>
           {last ? <div className="small">{last.down ? `${ORD[last.down]} & ${last.distance >= last.yards_to_goal ? "Goal" : last.distance} at ${last.yardline}` : "\u00a0"}</div>
             : !view.final && <div className="small">{ORD[view.down] ?? view.down} &amp; {view.distance >= ytg ? "Goal" : view.distance} at {spot}</div>}
-          <div className="small muted">Timeouts {A?.abbr} {view.away_timeouts} · {H?.abbr} {view.home_timeouts}</div>
+          <div className="small muted mono">TO {A?.abbr} {view.away_timeouts} · {H?.abbr} {view.home_timeouts}</div>
         </div>
-        <div className="sbteam right"><span className="sbscore">{sb.hs}</span>{view.possession === "home" && !view.final && <span className="ball">●</span>}<span className="sbname">{H?.school}</span><Logo team={H} size={44} /></div>
+        <div className="sbteam right"><span className="sbscore">{sb.hs}</span>{view.possession === "home" && !view.final && <span className="ball">●</span>}<span className="sbname">{view.user_side === "home" && <span className="sbyou">YOU</span>}{H?.school}</span><Logo team={H} size={44} /></div>
       </div>
       <div className="livetop">
         <div>
@@ -182,19 +183,19 @@ export function LiveScreen() {
       {err && <p className="error">{err}</p>}
       <div className="cols">
         <div>
-          {H && A && <LiveBoxPanel home={H} away={A} at={listed} />}
           <Panel title="Play-by-play">
             <table className="grid pbp"><tbody>
               {plays.slice(0, listed).slice(-60).reverse().map((p, i) => (
                 <tr key={listed - i} className={`replayable ${/TOUCHDOWN|INTERCEPT|FUMBLE|INJURY/.test(p.description) ? "hl" : ""} ${replay?.i === listed - 1 - i ? "on" : ""}`}
                   title="Watch it again" onClick={() => setReplay((r) => ({ i: listed - 1 - i, n: (r?.n ?? 0) + 1 }))}>
-                  <td className="nowrap muted small">{qtr(p.quarter)} {clock(p.clock)}</td>
-                  <td className="nowrap small">{p.down ? `${ORD[p.down]} & ${p.distance}` : ""}</td>
-                  <td><span className="muted small">{p.offense}</span> {p.description}</td>
+                  <td className="nowrap muted small mono">{qtr(p.quarter)} {clock(p.clock)}</td>
+                  <td className="nowrap small mono muted">{p.down ? `${ORD[p.down]} & ${p.distance}` : ""}</td>
+                  <td><span className={"small mono poff" + (p.offense === myAbbr ? " me" : "")}>{p.offense}</span> {p.description}</td>
                 </tr>
               ))}
             </tbody></table>
           </Panel>
+          {H && A && <LiveBoxPanel home={H} away={A} at={listed} />}
         </div>
         <div>
           <Panel title="Who calls it">
