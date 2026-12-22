@@ -590,7 +590,13 @@ export function startServer(opts: ServerOptions, port: number): Server {
         const st = lg.season.state;
         return { conferences: lg.season.conferences(), tie_ins: st.tie_ins, champs: st.conf_champs, year: st.year, mode: st.settings.realignment ?? "market",
           commissioner: !!st.settings.commissioner, can_edit: lg.season.canEditConferences(), deals: st.realign?.deals ?? {},
-          pending: st.realign?.pending ?? [], history: st.realign?.history ?? [], pcsa: S.lawOn() };
+          pending: st.realign?.pending ?? [], history: st.realign?.history ?? [], pcsa: S.lawOn(),
+          solo: st.realign?.solo ?? {}, offer: st.realign?.offers?.find((o) => o.team_id === st.user_team_id) ?? null, forming: st.realign?.forming ?? [], short: st.realign?.short ?? {},
+          pitch: st.realign?.pitch ?? null };
+      }
+      case route === "conferences/pitch": {
+        const members = (url.searchParams.get("members") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+        return lg.season.pitchPreview(members);
       }
       case route === "polls": return s.polls.map((x) => ({ ...x, ranks: x.ranks.slice(0, 25) }));
       case route === "news": {

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Player, SeedBundle, TeamPlayers } from "./types.ts";
 import type { RecruitSeed } from "./recruiting.ts";
+import type { BrandHistory } from "./brand.ts";
 import { ATTRS, overall, type Pos, type RatedPlayer } from "./players.ts";
 
 /** The Week 1 seed bundle for a season (2026 is the game's; 2025 is the replay check's). */
@@ -30,6 +31,22 @@ export function loadSeed(dir = DEFAULT_SEED_DIR): SeedBundle {
     styles: existsSync(join(dir, "styles.json")) ? read(dir, "styles.json").teams : undefined,
     recruiting: loadRecruiting(dir, manifest.season),
     coach_pool: existsSync(join(dir, "coach_pool.json")) ? read(dir, "coach_pool.json") : undefined,
+    history: loadHistory(dir, manifest.season),
+    rivalries: existsSync(join(dir, "rivalries.json")) ? (read(dir, "rivalries.json") as { rows: [number, number, number][] }).rows : undefined,
+  };
+}
+
+/** Real seasons before the league (brand.ts): records, recruiting class points and playoff fields; absent in old seeds. */
+function loadHistory(dir: string, season: number): BrandHistory | undefined {
+  const rec = `history/records_${season - 5}_${season - 1}.json`, cls = `history/recruiting_team_ranks_2019_${season}.json`, cfp = `history/playoff_${season - 3}_${season - 1}.json`;
+  if (!existsSync(join(dir, rec)) || !existsSync(join(dir, cls))) return undefined;
+  const rows = (f: string) => read(dir, f) as { fields: string[]; rows: unknown[][] };
+  const r = rows(rec), c = rows(cls), p = existsSync(join(dir, cfp)) ? rows(cfp) : { fields: ["year", "team_id"], rows: [] };
+  const at = (t: { fields: string[] }, k: string) => t.fields.indexOf(k);
+  return {
+    records: r.rows.map((x) => ({ year: x[at(r, "year")] as number, team_id: x[at(r, "team_id")] as number, w: x[at(r, "wins")] as number, l: x[at(r, "losses")] as number })),
+    classes: c.rows.map((x) => ({ year: x[at(c, "year")] as number, school: x[at(c, "team")] as string, points: Number(x[at(c, "points")]) })),
+    playoff: p.rows.map((x) => ({ year: x[at(p, "year")] as number, team_id: x[at(p, "team_id")] as number })),
   };
 }
 

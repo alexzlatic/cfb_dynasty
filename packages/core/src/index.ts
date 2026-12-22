@@ -40,3 +40,4 @@ export * from "./facilities.ts";
 export * from "./inbox.ts";
 export * from "./pitch.ts";
 export * from "./agenda.ts";
+export * from "./brand.ts";

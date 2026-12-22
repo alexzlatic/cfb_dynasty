@@ -76,6 +76,10 @@ export type Action =
   | { type: "fire_coach"; payload: { role: Role } }
   /** Take a job offer, or turn it down. */
   | { type: "answer_offer"; payload: { team_id: number; accept: boolean } }
+  /** Your answer to a conference's invitation for your school (or the AD's case for going independent). */
+  | { type: "answer_invite"; payload: { accept: boolean } }
+  /** Pitch a new conference to these schools (yours is in it); no schools takes the pitch back. They answer at the winter. */
+  | { type: "pitch_conference"; payload: { name: string; members: number[] } }
   /** Mark inbox messages read or unread (ids null = every message). */
   | { type: "inbox_read"; payload: { ids: string[] | null; read: boolean } };
 
@@ -91,7 +95,7 @@ const META_KEYS = ["year", "seed", "date", "settings", "user_team_id", "power", 
   "player_stats", "team_stats", "award_week", "awards", "redshirts", "career", "hidden_ctx", "schemes", "film", "morale", "lab", "dev_track", "contracts", "pools", "retention", "collectives", "nil", "player_morale", "team_mood",
   "budgets", "facilities", "projects", "facility_payments", "facility_drag", "facility_asks", "ticket_prices", "gate", "requests", "fresh_model", "next_player_id", "past", "recruiting",
   "declared", "draft_pool", "draft", "draft_history",
-  "talks", "contract_offers", "renewal_rule", "next_deals", "promises", "talked", "watch", "portal", "moves", "arrived", "fortunes", "fin_history", "charges", "conferences", "tie_ins", "realign", "coaching"] as const;
+  "talks", "contract_offers", "renewal_rule", "next_deals", "promises", "talked", "watch", "portal", "moves", "arrived", "fortunes", "fin_history", "charges", "conferences", "tie_ins", "realign", "brand", "prestige", "coaching"] as const;
 
 /** A league file plus its in-memory season. All changes go through `apply`, which logs them first. */
 export class League {
@@ -181,7 +185,7 @@ export class League {
     for (const r of db.prepare("SELECT team_id, data FROM players WHERE status = 'active'").all() as { team_id: number; data: string }[]) (rosters[r.team_id] ??= []).push(JSON.parse(r.data));
     const packed = Object.fromEntries((db.prepare("SELECT team_id, data FROM rated_teams").all() as { team_id: number; data: string }[]).map((r) => [r.team_id, JSON.parse(r.data)]));
     const players = Object.keys(packed).length ? unpackPlayers(packed, rosters) : undefined;
-    lg.season = new Season(state, { teams, ratings, players, finances: seed?.finances, styles: seed?.styles, recruiting: seed?.recruiting, coaches: lg.coaches() } as SeedBundle);
+    lg.season = new Season(state, { teams, ratings, players, finances: seed?.finances, styles: seed?.styles, recruiting: seed?.recruiting, history: seed?.history, rivalries: seed?.rivalries, coaches: lg.coaches() } as SeedBundle);
     // Leagues saved before season stats and careers: rebuild stats from the box scores, and start the
     // career the way a new league would (as the school's real head coach).
     if (!("player_stats" in meta) || !("team_stats" in meta)) lg.season.rebuildStats(all<GameDetail>("SELECT data FROM game_details"));
@@ -358,6 +362,11 @@ export class League {
       a = { type: a.type, payload: { ids: ids ?? null, read: a.payload?.read !== false } };
     }
     if (a.type === "answer_offer") a = { type: a.type, payload: { team_id: Number(a.payload?.team_id), accept: !!a.payload?.accept } };
+    if (a.type === "answer_invite") a = { type: a.type, payload: { accept: !!a.payload?.accept } };
+    if (a.type === "pitch_conference") {
+      const members = Array.isArray(a.payload?.members) ? a.payload.members.map(Number).filter((n: number) => Number.isInteger(n)) : [];
+      a = { type: a.type, payload: { name: String(a.payload?.name ?? "").slice(0, 60), members: members.slice(0, 30) } };
+    }
     if (a.type === "talk_player" || a.type === "portal_pitch") a = { type: a.type, payload: { pid: Number(a.payload?.pid) } };
     if (a.type === "renewal_offer" || a.type === "portal_offer") {
       const x = { pid: Number(a.payload?.pid), amount: Number(a.payload?.amount), years: Math.round(Number(a.payload?.years ?? 1)) };
@@ -445,6 +454,8 @@ export class League {
       if (a.type === "hire_coach") this.season.hireCoach(a.payload.role, a.payload.coach_id);
       if (a.type === "fire_coach") this.season.fireCoach(a.payload.role);
       if (a.type === "answer_offer") this.season.answerOffer(a.payload.team_id, a.payload.accept);
+      if (a.type === "answer_invite") this.season.answerInvite(a.payload.accept);
+      if (a.type === "pitch_conference") this.season.pitchConference(a.payload.name, a.payload.members);
       if (a.type === "inbox_read") this.markRead(a.payload.ids, a.payload.read);
       if (a.type === "sim") {
         // A sim after the season has ended starts the next one.

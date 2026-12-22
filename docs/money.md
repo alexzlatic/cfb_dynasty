@@ -127,7 +127,12 @@ pays its reported 2025-26 amount (`BOWL_PAYOUT`, $750K for any other), and the p
 round or quarterfinal game, $6M for a semifinal or the title game, plus $2M travel. Each conference pools
 part of a member's payout (`CONFERENCE_POOL`: 70% in the power conferences, half elsewhere, none for
 independents) and splits the pool among all its members. Conference TV money is a per-member payout by
-conference (`conferenceMedia`); one-time charges such as exit fees are their own budget line (`charges`).
+conference (`conferenceMedia`) plus the conference's share of the playoff contract (`cfpShare`); Notre
+Dame's own NBC deal is $55M. After realignment a school's TV money follows its conference's current deal
+(docs/conferences.md), and outside the power conferences half of a TV raise since the league began goes to
+football's revenue-share budget. One-time charges such as exit fees are their own budget line (`charges`):
+the leaving school pays in its last season, and the schools it leaves split the fee. Crowds follow
+prestige (1% of expected attendance per point since the league began).
 
 **Budget classes** come from the roster budget in 2026 dollars: Elite ($30M+), Power ($20M+), Lower power
 ($12M+), Upper Group of Five ($6M+), Group of Five ($3M+) and Lower Group of Five. In a test dynasty
